@@ -46,15 +46,40 @@ beforeEach(() => {
   });
 });
 afterEach(() => { Object.defineProperty(AppState,'currentState',originalAppState); Object.defineProperty(Platform,'OS',{value:originalOS,configurable:true}); jest.restoreAllMocks(); });
+// This first render and query exercise cold React Native/Jest transforms. Keep
+// the extra budget local to this test and leave observable-state waits bounded.
 test('saves reviewed draft securely and shows success only after the exact server receipt', async () => {
-  await render(view()); await fill();
-  await fireEvent.press(screen.getByRole('button', { name: 'Simpan aman dan antrekan isian' }));
+  const previousRequest = jest.mocked(request).getMockImplementation()!;
+  let releaseReceipt!: () => void;
+  const receiptGate = new Promise<void>(resolve => { releaseReceipt = resolve; });
+  jest.mocked(request).mockImplementation(async (path, token, body) => {
+    if (path === '/patient/assessments') await receiptGate;
+    return previousRequest(path, token, body);
+  });
+
+  const posts = () => jest.mocked(request).mock.calls.filter(call => call[0] === '/patient/assessments');
+  const savedItem = () => [...disk.entries()].find(([key]) => key.startsWith('telenapas.offline.item.'))![1];
+  try {
+    await render(view());
+    await fill();
+    await fireEvent.press(screen.getByRole('button', { name: 'Simpan aman dan antrekan isian' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(screen.queryByText('Isian berhasil tersimpan')).toBeNull();
+    expect(JSON.parse(savedItem())).toMatchObject({
+      state: 'SYNCING', body: { submission_id: snapshot.submission_id, vas_mm: 0 },
+    });
+    expect(stored).toBeNull();
+  } finally {
+    await act(async () => { releaseReceipt(); });
+  }
+
   await screen.findByText('Isian berhasil tersimpan');
-  const posts = jest.mocked(request).mock.calls.filter(call => call[0] === '/patient/assessments'); expect(posts).toHaveLength(1);
-  expect(posts[0][1]).toBe('SYNTHETIC-ONLY'); expect(posts[0][2]).toMatchObject({ submission_id: snapshot.submission_id, vas_mm: 0 });
-  const item = [...disk.entries()].find(([key]) => key.startsWith('telenapas.offline.item.'))!;
-  expect(item[1]).not.toContain('SYNTHETIC-ONLY'); expect(JSON.parse(item[1]).state).toBe('SYNCED');
-});
+  expect(posts()).toHaveLength(1);
+  expect(posts()[0][1]).toBe('SYNTHETIC-ONLY');
+  expect(posts()[0][2]).toMatchObject({ submission_id: snapshot.submission_id, vas_mm: 0 });
+  expect(savedItem()).not.toContain('SYNTHETIC-ONLY');
+  expect(JSON.parse(savedItem())).toMatchObject({ state: 'SYNCED', receipt: stored });
+}, 20_000);
 test('offline pending submission survives unmount/restart and synchronizes after verified reconnect', async () => {
   const mounted = await render(view()); await fill();
   await mounted.rerender(view(patient(true)));
