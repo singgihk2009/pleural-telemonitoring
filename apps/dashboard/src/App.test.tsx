@@ -104,7 +104,7 @@ async function newForm() {
 function fillForm(dialog: HTMLElement, values = { kode: 'SYN-CREATED-002', vas: '0' }) {
   const form = within(dialog)
   fireEvent.change(form.getByLabelText('Kode responden *'), { target: { value: values.kode } })
-  fireEvent.change(form.getByLabelText('Tanggal pulang (hari 0) *'), {
+  fireEvent.change(form.getByLabelText('Tanggal pulang *'), {
     target: { value: '2026-11-01' },
   })
   fireEvent.change(form.getByLabelText('VAS baseline *'), { target: { value: values.vas } })
@@ -115,6 +115,18 @@ function fillForm(dialog: HTMLElement, values = { kode: 'SYN-CREATED-002', vas: 
     target: { value: 'SYN-v1' },
   })
 }
+
+test('sends the procedure date distinctly from discharge during enrollment', async () => {
+  await signIn()
+  const dialog = await newForm()
+  fillForm(dialog)
+  fireEvent.change(within(dialog).getByLabelText('Tanggal tindakan (hari 0 Daily Assessment)'), {
+    target: { value: '2026-10-31' },
+  })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Daftarkan partisipan' }))
+  await waitFor(() => expect(calls.find(call=>call.method==='POST' && call.path==='/research/participants')?.data)
+    .toMatchObject({tanggal_pulang:'2026-11-01', tanggal_tindakan:'2026-10-31'}))
+})
 
 test('researcher login keeps token in memory and all requests omit cookies', async () => {
   const persist = vi.spyOn(Storage.prototype, 'setItem')
@@ -277,13 +289,13 @@ test('editor preserves immutable identity and locked baseline and submits the ex
   fireEvent.click(screen.getByRole('button', { name: `Ubah partisipan ${participant.kode}` }))
   const dialog = screen.getByRole('dialog')
   await within(dialog).findByText(
-    'Baseline dan hari 0 terkunci karena sudah ada catatan penelitian.',
+    'Baseline dan tanggal pulang terkunci karena sudah ada catatan penelitian.',
   )
   for (const name of [
     'Kode responden *',
     'Kelompok penelitian *',
     'VAS baseline *',
-    'Tanggal pulang (hari 0) *',
+    'Tanggal pulang *',
   ])
     expect((within(dialog).getByLabelText(name) as HTMLInputElement).disabled).toBe(true)
   fireEvent.change(within(dialog).getByLabelText('Status penelitian'), {

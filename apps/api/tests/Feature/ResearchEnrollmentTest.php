@@ -83,7 +83,12 @@ class ResearchEnrollmentTest extends TestCase
         $this->callAs($pi, 'GET', '/access')->assertOk();
         foreach (['INTERVENSI', 'KONTROL'] as $index => $group) {
             $body = array_replace($this->input(), ['kode' => 'SYN-GROUP-'.$index, 'kelompok' => $group, 'vas_baseline_mm' => $index === 0 ? 0 : 100, 'contact' => ['initials' => 'SYN', 'patient_contact' => 'SYNTHETIC-NOT-A-PHONE']]);
+            if ($index === 0) {
+                $body['tanggal_tindakan'] = '2025-12-31';
+            }
             $result = $this->callAs($pi, 'POST', '/participants', $body)->assertCreated()->assertJsonPath('data.kelompok', $group)->assertJsonPath('data.vas_baseline_mm', $index === 0 ? 0 : 100)->assertJsonPath('data.contact.patient_contact', 'SYNTHETIC-NOT-A-PHONE')->assertJsonMissingPath('data.pin_hash');
+            $result->assertJsonPath('data.tanggal_tindakan', $body['tanggal_tindakan'] ?? null)
+                ->assertJsonPath('data.procedure_date_locked', false);
             $id = $result->json('data.id');
             $this->assertNotSame('SYNTHETIC-NOT-A-PHONE', DB::table('kontak_responden')->where('responden_id', $id)->value('no_hp_pasien_encrypted'));
             $this->assertSame('SYNTHETIC-NOT-A-PHONE', ParticipantContact::findOrFail($id)->no_hp_pasien_encrypted);

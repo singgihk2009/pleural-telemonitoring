@@ -10,6 +10,7 @@ export type Participant = {
   kode: string
   kelompok: Group
   tanggal_pulang: string
+  tanggal_tindakan?: string | null
   vas_baseline_mm: number
   tanggal_consent: string
   versi_consent: string
@@ -20,6 +21,7 @@ export type Enrollment = Participant & {
   alasan_drop_out: string | null
   contact: Contact | null
   baseline_locked: boolean
+  procedure_date_locked?: boolean
 }
 export type Results = {
   data: Participant[]

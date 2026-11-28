@@ -62,13 +62,13 @@ export function retryAfter(value: string | null | undefined): number {
   return Number.isFinite(delay) ? Math.max(0, delay) : 0;
 }
 export type Session = { token: string; expires: string };
-export type Profile = { id: string; status: string; tanggal_pulang: string; credential_revision?: string | null };
-export function studyDay(discharge: string, now = new Date()): number | null {
+export type Profile = { id: string; status: string; tanggal_pulang: string; tanggal_tindakan?: string | null; credential_revision?: string | null };
+export function studyDay(anchor: string, now = new Date()): number | null {
   // Existing Laravel immutable_date responses serialize as UTC midnight.
-  if (!/^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.0+)?Z)?$/.test(discharge)) return null;
-  discharge = discharge.slice(0, 10);
-  const instant = Date.parse(`${discharge}T00:00:00Z`);
-  if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== discharge)
+  if (!/^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.0+)?Z)?$/.test(anchor)) return null;
+  anchor = anchor.slice(0, 10);
+  const instant = Date.parse(`${anchor}T00:00:00Z`);
+  if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== anchor)
     return null;
   const wib = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
   return Math.floor((Date.parse(`${wib}T00:00:00Z`) - instant) / 86400000);

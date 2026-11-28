@@ -8,7 +8,7 @@ export type Assessment = {
   version: string | null; answers: { code: string; option_id: number; value: string }[];
 };
 export type AssessmentStatus = {
-  available: boolean; can_submit: boolean; submission_id: string; date_wib: string; study_day: number;
+  available: boolean; can_submit: boolean; submission_id: string; date_wib: string; study_day: number | null;
   questionnaire: { version: string; questions: Question[] } | null;
   submitted: Assessment | null;
 };

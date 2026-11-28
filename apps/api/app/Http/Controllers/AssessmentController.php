@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
 use App\Auth\ParticipantAccess;
 use App\Auth\SecurityAudit;
@@ -31,12 +32,12 @@ class AssessmentController extends Controller
     {
         $patient = $this->patient($request);
         $participant = $patient->participant;
-        $today = CarbonImmutable::now('Asia/Jakarta')->toDateString();
-        $day = (int) $participant->tanggal_pulang->diffInDays(CarbonImmutable::parse($today, 'UTC'), false);
+        $today = DailyCalendar::today();
+        $day = DailyCalendar::day($participant->tanggal_tindakan, $today);
         $setting = $instruments->current();
         $entry = DailyEntry::where('responden_id', $participant->id)->where('tanggal_harian', $today)->first();
         $schedule = $setting?->nilai_json['schedule'];
-        $eligible = $schedule && $day >= $schedule['first_day'] && $day <= $schedule['last_day'];
+        $eligible = $schedule && $day !== null && $day >= $schedule['first_day'] && $day <= $schedule['last_day'];
 
         return response()->json(['data' => [
             'available' => (bool) $setting, 'can_submit' => (bool) ($eligible && ! $entry),
@@ -87,10 +88,10 @@ class AssessmentController extends Controller
                 $setting = $instruments->current();
                 abort_unless($setting, 409, 'Assessment unavailable.');
                 abort_unless($setting->versi === $data['version'], 409, 'Questionnaire changed. Reload before submitting.');
-                $today = CarbonImmutable::now('Asia/Jakarta')->toDateString();
-                $day = (int) $participant->tanggal_pulang->diffInDays(CarbonImmutable::parse($today, 'UTC'), false);
+                $today = DailyCalendar::today();
+                $day = DailyCalendar::day($participant->tanggal_tindakan, $today);
                 $schedule = $setting->nilai_json['schedule'];
-                abort_unless($data['date_wib'] === $today && $day >= $schedule['first_day'] && $day <= $schedule['last_day'], 409, 'Assessment date is not currently eligible.');
+                abort_unless($data['date_wib'] === $today && $day !== null && $day >= $schedule['first_day'] && $day <= $schedule['last_day'], 409, 'Assessment date is not currently eligible.');
                 abort_if(DailyEntry::where('responden_id', $participant->id)->where('tanggal_harian', $today)->exists(), 409, 'Daily assessment already submitted.');
                 $answers = collect($data['answers'])->keyBy('code');
                 $questions = collect($setting->nilai_json['questions'])->keyBy('code');
@@ -107,7 +108,7 @@ class AssessmentController extends Controller
                 $entry = new DailyEntry;
                 $entry->forceFill([
                     'id' => $data['submission_id'], 'responden_id' => $participant->id, 'kelompok' => 'INTERVENSI',
-                    'tanggal_pulang' => $participant->tanggal_pulang, 'tanggal_wib' => $today, 'vas_mm' => $data['vas_mm'],
+                    'tanggal_pulang' => $participant->tanggal_pulang, 'tanggal_tindakan' => $participant->tanggal_tindakan, 'tanggal_wib' => $today, 'vas_mm' => $data['vas_mm'],
                     'tipe' => 'HARIAN', 'diisi_oleh' => $data['filled_by'],
                     'dibuat_di_perangkat_pada' => CarbonImmutable::parse($data['device_created_at'])->utc(),
                     'diterima_server_pada' => now(), 'assessment_setting_id' => $setting->id, 'submission_fingerprint' => $fingerprint,

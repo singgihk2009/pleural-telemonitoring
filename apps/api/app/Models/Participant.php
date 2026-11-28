@@ -18,7 +18,7 @@ class Participant extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['kode', 'kelompok', 'tanggal_pulang', 'vas_baseline_mm', 'status', 'alasan_drop_out', 'tanggal_consent', 'versi_consent'];
+    protected $fillable = ['kode', 'kelompok', 'tanggal_pulang', 'tanggal_tindakan', 'vas_baseline_mm', 'status', 'alasan_drop_out', 'tanggal_consent', 'versi_consent'];
 
     protected $hidden = ['alasan_drop_out'];
 
@@ -26,6 +26,7 @@ class Participant extends Model
     {
         return [
             'tanggal_pulang' => 'immutable_date',
+            'tanggal_tindakan' => 'immutable_date',
             'tanggal_consent' => 'immutable_date',
             'vas_baseline_mm' => 'integer',
         ];

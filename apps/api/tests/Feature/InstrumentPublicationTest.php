@@ -157,6 +157,7 @@ class InstrumentPublicationTest extends TestCase
             ->assertJsonPath('data.0.approval_reference', 'SYNTHETIC_TEST_ONLY');
         $patient = PatientCredential::factory()->create(['responden_id' => Participant::factory()->create([
             'tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString(),
+            'tanggal_tindakan' => now('Asia/Jakarta')->subDay()->toDateString(),
         ])->id]);
         $this->callApi($patient, 'GET', path: '/patient/assessments/status')->assertOk()->assertJsonPath('data.available', false);
         $this->travel(61)->seconds();

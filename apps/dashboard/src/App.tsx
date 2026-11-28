@@ -269,7 +269,7 @@ function Workspace({
               <p>
                 Enrollment & baseline
                 <br />
-                Hari 0 penelitian
+                Kalender penelitian WIB
               </p>
             </div>
           </div>
@@ -466,7 +466,7 @@ function Workspace({
                           </td>
                           <td>
                             {date(participant.tanggal_pulang)}
-                            <small className="cell-note">Hari 0</small>
+                            <small className="cell-note">Tindakan: {participant.tanggal_tindakan ? date(participant.tanggal_tindakan) : 'Belum tercatat'}</small>
                           </td>
                           <td>
                             <span className="vas-value">{participant.vas_baseline_mm}</span>

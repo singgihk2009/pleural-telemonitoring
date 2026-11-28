@@ -118,7 +118,7 @@ $base = ['version' => $setting->versi, 'date_wib' => $today, 'vas_mm' => 0, 'fil
     'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
     'answers' => [['code' => 'SYNTHETIC_ITEM', 'option_id' => $setting->nilai_json['questions'][0]['options'][0]['id']]]];
 foreach (['same_identity', 'different_identity', 'same_identity_changed_body'] as $scenario) {
-    $participant = Participant::factory()->create(['tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString()]);
+    $participant = Participant::factory()->create(['tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString(), 'tanggal_tindakan' => now('Asia/Jakarta')->subDay()->toDateString()]);
     $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
     $token = $patient->createToken('synthetic-contention', ['api'], now()->addHour())->plainTextToken;
     $first = $base + ['submission_id' => (string) Str::uuid()];
@@ -148,7 +148,7 @@ foreach (['same_identity', 'different_identity', 'same_identity_changed_body'] a
 // then prove the waiting old-token submission cannot write after that commit.
 $staffToken = $setting->approver->createToken('synthetic-credential-race', ['api'], now()->addHour())->plainTextToken;
 foreach (['reset', 'revoke'] as $operation) {
-    $participant = Participant::factory()->create(['tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString()]);
+    $participant = Participant::factory()->create(['tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString(), 'tanggal_tindakan' => now('Asia/Jakarta')->subDay()->toDateString()]);
     $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
     $token = $patient->createToken('synthetic-stale-session', ['api'], now()->addHour())->plainTextToken;
     $body = $base + ['submission_id' => (string) Str::uuid()];

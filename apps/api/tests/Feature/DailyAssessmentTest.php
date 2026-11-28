@@ -11,6 +11,7 @@ use App\Models\ParticipantAssignment;
 use App\Models\PatientCredential;
 use App\Models\ResearchRole;
 use App\Models\StaffUser;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -50,7 +51,7 @@ class DailyAssessmentTest extends TestCase
 
     private function patient(): PatientCredential
     {
-        return PatientCredential::factory()->create(['responden_id' => Participant::factory()->create(['tanggal_pulang' => '2026-11-06'])->id]);
+        return PatientCredential::factory()->create(['responden_id' => Participant::factory()->create(['tanggal_pulang' => '2026-11-06', 'tanggal_tindakan' => '2026-11-06'])->id]);
     }
 
     private function token($actor): string
@@ -70,6 +71,67 @@ class DailyAssessmentTest extends TestCase
         return ['submission_id' => (string) Str::uuid(), 'version' => $setting->versi, 'date_wib' => '2026-11-07', 'vas_mm' => 0,
             'filled_by' => 'PASIEN', 'device_created_at' => '2026-11-07T04:55:00.123Z',
             'answers' => [['code' => 'SYNTHETIC_ITEM', 'option_id' => $setting->nilai_json['questions'][0]['options'][0]['id']]]];
+    }
+
+    public function test_procedure_day_is_authoritative_at_wib_midnight_and_preserves_legacy_days(): void
+    {
+        $setting = SyntheticDailyInstrument::create();
+        $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-05', 'tanggal_tindakan' => '2026-11-06']);
+        $legacy = DailyEntry::factory()->create(['responden_id' => $participant->id, 'tanggal_wib' => '2026-11-06']);
+        $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+        $status = '/patient/assessments/status';
+
+        $this->travelTo(CarbonImmutable::parse('2026-11-06 16:59:59 UTC'));
+        $token = $this->token($patient);
+        $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.date_wib', '2026-11-06')
+            ->assertJsonPath('data.study_day', 0)->assertJsonPath('data.can_submit', false);
+        $this->travelTo(CarbonImmutable::parse('2026-11-06 17:00:00 UTC'));
+        $this->api($token, 'GET', '/participants/'.$participant->id)
+            ->assertOk()->assertJsonPath('data.tanggal_tindakan', '2026-11-06');
+        $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.date_wib', '2026-11-07')
+            ->assertJsonPath('data.study_day', 1)->assertJsonPath('data.can_submit', true);
+        $body = $this->body($setting);
+        $this->api($token, 'POST', body: array_replace($body, ['date_wib' => '2026-11-06']))->assertConflict();
+        $this->api($token, 'POST', body: $body)->assertCreated()->assertJsonPath('data.study_day', 1);
+        $this->assertDatabaseHas('entri_harian', ['id' => $body['submission_id'], 'tanggal_tindakan' => '2026-11-06', 'hari_ke' => 1]);
+        $this->assertDatabaseHas('entri_harian', ['id' => $legacy->id, 'tanggal_tindakan' => null, 'hari_ke' => 1]);
+        $staffToken = $this->token($setting->approver);
+        $this->api($staffToken, 'GET', '/research/participants/'.$participant->id)
+            ->assertOk()->assertJsonPath('data.procedure_date_locked', true);
+        $this->api($staffToken, 'PATCH', '/research/participants/'.$participant->id, [
+            'expected_updated_at' => $participant->fresh()->updated_at->toISOString(),
+            'tanggal_tindakan' => '2026-11-05',
+        ])->assertUnprocessable()->assertJsonValidationErrors('tanggal_tindakan');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 16:59:59 UTC'));
+        $token = $this->token($patient);
+        $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.study_day', 30)->assertJsonPath('data.can_submit', true);
+        $this->travelTo(CarbonImmutable::parse('2026-12-06 17:00:00 UTC'));
+        $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.study_day', 31)->assertJsonPath('data.can_submit', false);
+    }
+
+    public function test_an_unanswered_synthetic_optional_item_stays_absent_in_receipt_and_storage(): void
+    {
+        $setting = SyntheticDailyInstrument::create(required: false);
+        $patient = $this->patient();
+        $token = $this->token($patient);
+        $body = array_replace($this->body($setting), ['answers' => []]);
+
+        $this->api($token, 'POST', body: $body)->assertCreated()->assertJsonPath('data.answers', []);
+        $this->api($token, 'POST', body: $body)->assertOk()->assertJsonPath('data.answers', []);
+        $this->assertDatabaseCount('jawaban_gejala', 0);
+    }
+
+    public function test_missing_procedure_date_fails_closed_even_with_discharge_date_and_active_instrument(): void
+    {
+        $setting = SyntheticDailyInstrument::create();
+        $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-06', 'tanggal_tindakan' => null]);
+        $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+        $token = $this->token($patient);
+        $this->api($token, 'GET', '/patient/assessments/status')->assertOk()->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.study_day', null)->assertJsonPath('data.can_submit', false);
+        $this->api($token, 'POST', body: $this->body($setting))->assertConflict();
+        $this->assertDatabaseCount('entri_harian', 0);
     }
 
     public function test_synthetic_uat_packet_is_isolated_and_uses_the_complete_publication_and_assessment_flow(): void

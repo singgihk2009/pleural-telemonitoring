@@ -79,9 +79,9 @@ test('durable SYNCING after process death uses the original UUID/body and accept
   expect((await new Queue('synthetic-replay', disk.io).synchronize(http.api, owner, () => true))?.state).toBe('SYNCED');
   expect(http.posts()[0].data).toEqual(item.body);
 });
-test.each(['midnight','version','unapproved','already_submitted'])('%s reconciles without changing or posting the body', async mode => {
+test.each(['midnight','calendar_changed','version','unapproved','already_submitted'])('%s reconciles without changing or posting the body', async mode => {
   const disk = store(); const queue = new Queue('synthetic-eligibility', disk.io); const item = await pending(queue);
-  const changed = { ...snapshot, ...(mode === 'midnight' ? { date_wib: '2026-11-09' } : mode === 'version' ? { questionnaire: { ...snapshot.questionnaire!, version: 'SYNTHETIC_V2' } } : mode === 'unapproved' ? { available: false, questionnaire: null } : { can_submit: false }) };
+  const changed = { ...snapshot, ...(mode === 'midnight' ? { date_wib: '2026-11-09' } : mode === 'calendar_changed' ? { study_day: snapshot.study_day! + 1 } : mode === 'version' ? { questionnaire: { ...snapshot.questionnaire!, version: 'SYNTHETIC_V2' } } : mode === 'unapproved' ? { available: false, questionnaire: null } : { can_submit: false }) };
   const http = server(item.body, path => path.endsWith('/status') ? { data: changed } : undefined);
   const result = await queue.synchronize(http.api, owner, () => true);
   expect(result?.state).toBe('RECONCILIATION_REQUIRED'); expect(result?.body).toEqual(item.body); expect(http.posts()).toHaveLength(0);
