@@ -69,6 +69,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
       id: result.data.id,
       status: result.data.status,
       tanggal_pulang: result.data.tanggal_pulang,
+      tanggal_tindakan: result.data.tanggal_tindakan,
       credential_revision: me.data.credential_revision,
     };
   }

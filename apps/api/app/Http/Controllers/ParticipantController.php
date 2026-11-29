@@ -12,6 +12,7 @@ use App\Models\FollowUp;
 use App\Models\Outcome;
 use App\Models\Participant;
 use App\Models\ParticipantContact;
+use App\Models\PatientCredential;
 use App\Models\StaffUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -98,6 +99,10 @@ class ParticipantController extends Controller
         $data = $participant->only(['id', 'status', 'vas_baseline_mm']);
         if (! app(ParticipantAccess::class)->blinded($request->user())) {
             $data += $participant->only(['kode', 'kelompok', 'tanggal_pulang']);
+        }
+
+        if ($request->user() instanceof PatientCredential) {
+            $data['tanggal_tindakan'] = $participant->tanggal_tindakan?->toDateString();
         }
 
         return $data;

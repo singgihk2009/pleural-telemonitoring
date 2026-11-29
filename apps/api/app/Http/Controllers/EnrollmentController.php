@@ -111,6 +111,11 @@ class EnrollmentController extends Controller
                         }
                     }
                 }
+                if ($participant->tanggal_tindakan !== null && array_key_exists('tanggal_tindakan', $data)
+                    && $data['tanggal_tindakan'] !== $participant->tanggal_tindakan->toDateString()
+                    && $participant->entries()->whereNotNull('tanggal_tindakan')->exists()) {
+                    throw ValidationException::withMessages(['tanggal_tindakan' => ['Tanggal tindakan terkunci setelah ada isian berbasis tanggal tindakan.']]);
+                }
                 $participant->fill(collect($data)->except(['contact', 'expected_updated_at'])->all());
                 $next = now();
                 if ($participant->updated_at && ! $next->greaterThan($participant->updated_at)) {
@@ -141,6 +146,7 @@ class EnrollmentController extends Controller
             'kode' => $participant ? ['prohibited'] : ['required', 'string', 'max:32', Rule::unique('responden', 'kode')],
             'kelompok' => $participant ? ['prohibited'] : ['required', Rule::in(['INTERVENSI', 'KONTROL'])],
             'tanggal_pulang' => [$required, 'required', 'date_format:Y-m-d'],
+            'tanggal_tindakan' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'vas_baseline_mm' => [$required, 'required', 'integer', 'between:0,100', function ($attribute, $value, $fail) {
                 if (! is_int($value)) {
                     $fail('VAS harus berupa bilangan bulat 0–100 mm.');
@@ -197,6 +203,7 @@ class EnrollmentController extends Controller
     {
         $data = $participant->only(['id', 'kode', 'kelompok', 'status', 'vas_baseline_mm', 'versi_consent']);
         $data['tanggal_pulang'] = $participant->tanggal_pulang->toDateString();
+        $data['tanggal_tindakan'] = $participant->tanggal_tindakan?->toDateString();
         $data['tanggal_consent'] = $participant->tanggal_consent->toDateString();
         $data['updated_at'] = $participant->updated_at?->toISOString();
         if ($editor) {
@@ -205,6 +212,7 @@ class EnrollmentController extends Controller
             $contact = $participant->contact;
             $data['alasan_drop_out'] = $participant->alasan_drop_out;
             $data['baseline_locked'] = $this->history($participant);
+            $data['procedure_date_locked'] = $participant->entries()->whereNotNull('tanggal_tindakan')->exists();
             $data['contact'] = $contact ? ['initials' => $contact->inisial_encrypted, 'patient_contact' => $contact->no_hp_pasien_encrypted, 'family_contact' => $contact->no_hp_keluarga_encrypted] : null;
         }
 

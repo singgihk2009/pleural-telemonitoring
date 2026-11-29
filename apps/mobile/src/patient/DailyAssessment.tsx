@@ -168,6 +168,7 @@ function DailyForm() {
           <Copy>Hari {state.submitted.study_day} · {state.submitted.date_wib}</Copy>
           <Button title="Lihat riwayat" onPress={() => router.push('/history')} />
         </Card> : !state.available || !questionnaire ? <Notice>Assessment belum tersedia. Instrumen dan jadwal yang disetujui peneliti belum tersedia dari server.</Notice>
+          : state.study_day === null ? <Notice>Tanggal tindakan belum tercatat. Hubungi tim penelitian sebelum mengisi.</Notice>
           : !state.can_submit ? <Notice>Pengisian tidak tersedia pada hari penelitian ini.</Notice>
           : step === 'vas' ? <>
             <Copy>Hari {state.study_day} · {state.date_wib} WIB</Copy>

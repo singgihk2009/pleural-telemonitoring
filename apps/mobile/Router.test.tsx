@@ -24,7 +24,7 @@ const wibToday = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
 function reply(data: object, status = 200) {
   return { ok: status < 400, status, json: async () => data };
 }
-function loginReplies(date = wibToday) {
+function loginReplies(date = wibToday, procedure?: string | null) {
   mockFetch
     .mockResolvedValueOnce(
       reply({
@@ -35,7 +35,7 @@ function loginReplies(date = wibToday) {
     )
     .mockResolvedValueOnce(reply({ data: { id: 'SYNTHETIC-ID', kind: 'patient' } }))
     .mockResolvedValueOnce(
-      reply({ data: { id: 'SYNTHETIC-ID', status: 'AKTIF', tanggal_pulang: date } }),
+      reply({ data: { id: 'SYNTHETIC-ID', status: 'AKTIF', tanggal_pulang: date, ...(procedure === undefined ? {} : { tanggal_tindakan: procedure }) } }),
     );
 }
 async function enter() {
@@ -150,6 +150,21 @@ test('expired persisted session is cleared before network access', async () => {
   expect(SecureStore.deleteItemAsync).toHaveBeenCalled();
   expect(mockFetch).not.toHaveBeenCalled();
 });
+test.each([true, false])('daily home uses explicit procedure date presence (%s)', async hasDate => {
+  const yesterday = new Date(Date.parse(wibToday + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
+  loginReplies(wibToday, hasDate ? yesterday : null);
+  await renderRouter(routes, { initialUrl: '/' });
+  await screen.findByText('Selamat datang');
+  await enter();
+  await screen.findByText('Pernyataan awal');
+  await fireEvent.press(screen.getByRole('checkbox'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
+  await screen.findByText(hasDate ? 'Hari 1 dari 30' : 'Hari penelitian belum tersedia');
+  const daily = screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' });
+  if (hasDate) expect(daily).toBeEnabled();
+  else expect(daily).toBeDisabled();
+});
+
 test('day 31 closes daily navigation and leaves final form available', async () => {
   const discharge = new Date(Date.parse(wibToday + 'T00:00:00Z') - 31 * 86400000)
     .toISOString()

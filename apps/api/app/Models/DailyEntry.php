@@ -32,6 +32,7 @@ class DailyEntry extends Model
         return [
             'tanggal_wib' => 'immutable_date',
             'tanggal_pulang' => 'immutable_date',
+            'tanggal_tindakan' => 'immutable_date',
             'hari_ke' => 'integer',
             'vas_mm' => 'integer',
             'dibuat_di_perangkat_pada' => 'immutable_datetime',

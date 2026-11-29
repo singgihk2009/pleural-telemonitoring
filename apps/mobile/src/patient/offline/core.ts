@@ -144,7 +144,7 @@ export class Queue {
         }
         // Never redate, replace a body or activate late submission to make an item eligible.
         if (now - record.createdAt > 7 * 86400000) return retain('RECONCILIATION_REQUIRED', 'RETENTION_REVIEW');
-        if (!status.data.available || !status.data.can_submit || status.data.date_wib !== record.body.date_wib || status.data.questionnaire?.version !== record.body.version)
+        if (!status.data.available || !status.data.can_submit || status.data.date_wib !== record.body.date_wib || status.data.study_day !== record.snapshot.study_day || status.data.questionnaire?.version !== record.body.version)
           return retain('RECONCILIATION_REQUIRED', 'VERSION_DATE_OR_STATUS_CHANGED');
         // All reads succeeded: clear a stale AUTH_REQUIRED/read-outage reason without
         // releasing quarantine or logging a newly validated session out again.

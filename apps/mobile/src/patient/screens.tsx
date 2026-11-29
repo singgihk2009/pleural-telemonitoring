@@ -10,18 +10,22 @@ import { studyDay } from './api';
 import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
 import { colors, styles } from './theme';
 
-function useDay() {
+function useDays() {
   const { profile } = usePatient();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(id);
   }, []);
-  return profile ? studyDay(profile.tanggal_pulang, now) : null;
+  const legacy = profile ? studyDay(profile.tanggal_pulang, now) : null;
+  const procedure = profile?.tanggal_tindakan;
+  // Older API responses omit the field; a current API's explicit null means day 0 is unknown.
+  const daily = procedure === undefined ? legacy : procedure === null ? null : studyDay(procedure, now);
+  return { legacy, daily, legacyApi: procedure === undefined };
 }
 export function Protected({ children, final = false }: PropsWithChildren<{ final?: boolean }>) {
   const session = usePatient();
-  const day = useDay();
+  const { legacy: day } = useDays();
   if (!session.ready) return <Loading />;
   if (!session.session) return <Redirect href="/" />;
   if (!session.acknowledged) return <Redirect href="/acknowledgement" />;
@@ -157,7 +161,7 @@ export function AcknowledgementScreen() {
 }
 function Home() {
   const session = usePatient();
-  const day = useDay();
+  const { daily: day, legacy, legacyApi } = useDays();
   const closed = day !== null && day > 30;
   const queue = useOfflineQueue();
   return (
@@ -175,7 +179,11 @@ function Home() {
         <Copy>
           {closed
             ? 'Isian harian ditutup. Riwayat tersimpan dan formulir akhir dapat dibuka.'
-            : 'Hari 0 adalah tanggal pulang. Pergantian hari mengikuti WIB.'}
+            : day === null && !legacyApi
+              ? 'Tanggal tindakan belum tercatat. Hubungi tim penelitian sebelum mengisi.'
+            : legacyApi
+              ? 'Kalender server lama memakai tanggal pulang. Pergantian hari mengikuti WIB.'
+              : 'Hari 0 adalah tanggal tindakan. Pergantian hari mengikuti WIB.'}
         </Copy>
       </Card>
       {queue?.record && <Card>
@@ -195,6 +203,10 @@ function Home() {
           <Notice>
             Buka isian harian untuk memeriksa status server. Riwayat menampilkan isian yang sudah tersimpan.
           </Notice>
+        </>
+      )}
+      {(legacy === null || legacy <= 30) && (
+        <>
           <View style={local.grid}>
             {(
               [
@@ -240,9 +252,8 @@ function Home() {
   );
 }
 export function DailyScreen() {
-  const queue = useOfflineQueue();
   return (
-    <Protected final={!!queue?.record}>
+    <Protected final>
       <DailyAssessment />
     </Protected>
   );

@@ -10,6 +10,7 @@ type Fields = {
   kode: string
   kelompok: Group
   tanggal_pulang: string
+  tanggal_tindakan: string
   vas_baseline_mm: string
   tanggal_consent: string
   versi_consent: string
@@ -23,6 +24,7 @@ const empty: Fields = {
   kode: '',
   kelompok: 'INTERVENSI',
   tanggal_pulang: '',
+  tanggal_tindakan: '',
   vas_baseline_mm: '',
   tanggal_consent: '',
   versi_consent: '',
@@ -143,6 +145,7 @@ export function EnrollmentForm({
           kode: data.kode,
           kelompok: data.kelompok,
           tanggal_pulang: data.tanggal_pulang,
+          tanggal_tindakan: data.tanggal_tindakan ?? '',
           vas_baseline_mm: String(data.vas_baseline_mm),
           tanggal_consent: data.tanggal_consent,
           versi_consent: data.versi_consent,
@@ -204,6 +207,7 @@ export function EnrollmentForm({
       )
     const values = {
       tanggal_pulang: fields.tanggal_pulang,
+      ...((fields.tanggal_tindakan || record?.tanggal_tindakan) ? { tanggal_tindakan: fields.tanggal_tindakan || null } : {}),
       vas_baseline_mm: vas,
       tanggal_consent: fields.tanggal_consent,
       versi_consent: fields.versi_consent.trim(),
@@ -347,17 +351,25 @@ export function EnrollmentForm({
                 </h3>
                 {locked && (
                   <div className="info-note">
-                    <Icon name="lock" size={16} /> Baseline dan hari 0 terkunci karena sudah ada
+                    <Icon name="lock" size={16} /> Baseline dan tanggal pulang terkunci karena sudah ada
                     catatan penelitian.
                   </div>
                 )}
                 <div className="form-grid">
                   <Field
                     id="tanggal_pulang"
-                    label="Tanggal pulang (hari 0) *"
+                    label="Tanggal pulang *"
                     error={errors.tanggal_pulang}
                   >
                     <input {...attr('tanggal_pulang')} type="date" disabled={locked} />
+                  </Field>
+                  <Field
+                    id="tanggal_tindakan"
+                    label="Tanggal tindakan (hari 0 Daily Assessment)"
+                    note="Isi tanggal torakosentesis yang tercatat. Tanpa tanggal ini, pengiriman harian belum dibuka."
+                    error={errors.tanggal_tindakan}
+                  >
+                    <input {...attr('tanggal_tindakan')} type="date" disabled={record?.procedure_date_locked} />
                   </Field>
                   <Field
                     id="vas_baseline_mm"

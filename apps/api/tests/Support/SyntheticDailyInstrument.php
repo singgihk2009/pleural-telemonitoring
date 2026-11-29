@@ -10,7 +10,7 @@ use App\Models\SymptomOption;
 /** Fabricated technical fixture. Never approve or seed this instrument in research/UAT. */
 class SyntheticDailyInstrument
 {
-    public static function create(array $overrides = []): ResearchSetting
+    public static function create(array $overrides = [], bool $required = true): ResearchSetting
     {
         $staff = StaffUser::factory()->create();
         $staff->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
@@ -20,7 +20,7 @@ class SyntheticDailyInstrument
             'disetujui_pada' => now()->subDays(2), 'berlaku_mulai' => now()->subDay(),
             'nilai_json' => ['format' => 'telenapas.daily.v1',
                 'schedule' => ['timezone' => 'Asia/Jakarta', 'first_day' => 1, 'last_day' => 30, 'late_policy' => 'same_day_only'],
-                'questions' => [['code' => 'SYNTHETIC_ITEM', 'label' => 'Item sintetis untuk pengujian, bukan gejala klinis', 'required' => true,
+                'questions' => [['code' => 'SYNTHETIC_ITEM', 'label' => 'Item sintetis untuk pengujian, bukan gejala klinis', 'required' => $required,
                     'options' => [['id' => $optionId, 'label' => 'Pilihan sintetis A'], ['id' => $optionId + 1, 'label' => 'Pilihan sintetis B']]]]],
         ], $overrides));
         foreach ([$optionId => 'SYNTHETIC_A', $optionId + 1 => 'SYNTHETIC_B'] as $id => $value) {

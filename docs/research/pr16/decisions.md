@@ -34,3 +34,12 @@ Substansi Health-ITUES dikonfirmasi developer berdasarkan sumber dari peneliti.
 RDR-04 bagian 1–2. Persetujuan isi ini belum mencakup aturan operasional atau
 verifikasi validasi independen. Lihat [register keputusan dan UAT](../health-itues/readiness.md).
 Daily Assessment dan Clinical Outcome memiliki jalur keputusan terpisah.
+
+## Rekonsiliasi TN-RDR-001 — PR-20
+
+Status historis D16 di atas tetap menjadi catatan review PR #16. Tabel
+[rekonsiliasi PR-20](../pr20/reconciliation.md) memperbarui status tiap keputusan
+berdasarkan ringkasan tertulis developer. DOCX TN-RDR-001, warna teks dan baris
+tambahan belum dapat diverifikasi dari lampiran yang tersedia. Kalender prosedur
+dan WIB dapat diuji terpisah. Kandidat instrumen tetap
+[DO-NOT-PUBLISH](../pr20/daily-assessment.candidate.DO-NOT-PUBLISH.json).
