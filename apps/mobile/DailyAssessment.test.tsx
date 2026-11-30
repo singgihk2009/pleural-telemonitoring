@@ -3,16 +3,19 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { DailyAssessment, AssessmentHistory } from './src/patient/DailyAssessment';
 import { PatientContext, type Context } from './src/patient/context';
 import { ApiError } from './src/patient/api';
-import type { AssessmentStatus } from './src/patient/assessment';
+import type { AssessmentStatus, Submission } from './src/patient/assessment';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), canGoBack: () => false } }));
 const api = jest.fn();
 const status: AssessmentStatus = {
-  available: true, can_submit: true, submission_id: '11111111-1111-4111-8111-111111111111', date_wib: '2026-11-07', study_day: 1,
+  available: true, can_submit: true, submission_id: '11111111-1111-4111-8111-111111111111', date_wib: '2026-11-07', study_day: 1, calendar_policy: 'discharge_v1',
   questionnaire: { version: 'SYNTHETIC-V1', questions: [{ code: 'SYNTHETIC_ITEM', label: 'Item sintetis', required: true, options: [{ id: 1, label: 'Pilihan sintetis A' }] }] },
   submitted: null,
 };
-const receipt = { id: status.submission_id, date_wib: status.date_wib, study_day: 1, vas_mm: 0, filled_by: 'PASIEN', received_at: '2026-11-07T01:00:00Z', device_created_at: '2026-11-07T00:59:00Z', type: 'HARIAN', version: 'SYNTHETIC-V1', answers: [] };
+const receipt = { id: status.submission_id, date_wib: status.date_wib, study_day: 1, calendar_policy: 'discharge_v1', vas_mm: 0, filled_by: 'PASIEN', received_at: '2026-11-07T01:00:00Z', device_created_at: '2026-11-07T00:59:00Z', type: 'HARIAN', version: 'SYNTHETIC-V1', answers: [] };
+function submitted(body: Submission) {
+  return { ...receipt, device_created_at: body.device_created_at, answers: body.answers.map(a => ({ ...a, value: 'SYNTHETIC' })) };
+}
 function context(token = 'SYNTHETIC', offline = false): Context {
   return { session: { token, expires: '2099-01-01T00:00:00Z' }, profile: { id: 'SYNTHETIC-ID', status: 'AKTIF', tanggal_pulang: '2026-11-06' },
     ready: true, busy: false, offline, message: '', acknowledged: true,
@@ -33,7 +36,7 @@ async function confirm() {
 beforeEach(() => {
   jest.clearAllMocks();
   api.mockReset();
-  api.mockImplementation(async (path: string) => path.includes('/status') ? { data: status } : { data: receipt, replayed: false });
+  api.mockImplementation(async (path: string, body: Submission) => path.includes('/status') ? { data: status } : { data: submitted(body), replayed: false });
 });
 
 test('loads approved content, requires an explicit VAS and required answers, confirms and submits once', async () => {
@@ -81,7 +84,7 @@ test('lost response retries exactly the same UUID, timestamp and answers, withou
   await fireEvent.press(screen.getByRole('button', { name: 'Coba kirim lagi dengan isian sama' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Mengirim…' }));
   expect(api).toHaveBeenCalledTimes(3); expect(api.mock.calls[2][1]).toEqual(body);
-  await act(() => resolve({ data: receipt, replayed: true }));
+  await act(() => resolve({ data: submitted(body), replayed: true }));
   await screen.findByText('Isian berhasil tersimpan');
 });
 
@@ -117,7 +120,8 @@ test('background hides a pending form and foreground preserves the same operatio
   api.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   await fireEvent.press(screen.getByRole('button', { name: 'Kirim isian' }));
   await act(() => listener('background')); expect(screen.queryByText('Item sintetis: Pilihan sintetis A')).toBeNull();
-  await act(() => listener('active')); await act(() => resolve({ data: receipt }));
+  await act(() => listener('active'));
+  await act(() => resolve({ data: submitted(api.mock.calls[1][1]), replayed: false }));
   await screen.findByText('Isian berhasil tersimpan'); expect(api).toHaveBeenCalledTimes(2);
   spy.mockRestore();
 });
@@ -134,7 +138,8 @@ test('published API-shaped instrument uses generated safe option IDs, separate u
   const listener=jest.spyOn(AppState,'addEventListener').mockReturnValue({remove:jest.fn()})
   const generated=4503599627370400
   const published={...status,questionnaire:{version:'SYNTHETIC_PUBLISHED_V1',questions:[{code:'SYNTHETIC_PUBLISHED',label:'Item versi terbit sintetis',required:true,options:[{id:generated,label:'Pilihan terbit sintetis'}]}]}}
-  api.mockImplementation(async(path:string)=>path.includes('/status')?{data:published}:{data:{...receipt,version:published.questionnaire.version,answers:[{code:'SYNTHETIC_PUBLISHED',option_id:generated,value:'SYNTHETIC_A'}]},replayed:false})
+  api.mockImplementation(async (path: string, body: Submission) => path.includes('/status')
+    ? { data: published } : { data: { ...submitted(body), version: published.questionnaire.version }, replayed: false })
   const mounted=await mount();await screen.findByText('— — mm')
   expect(screen.getByRole('button',{name:'Lanjut'})).toBeDisabled()
   await fireEvent(screen.getByRole('adjustable'),'accessibilityAction',{nativeEvent:{actionName:'increment'}})

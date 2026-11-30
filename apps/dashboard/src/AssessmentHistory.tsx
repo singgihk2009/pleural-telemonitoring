@@ -4,7 +4,7 @@ import { ApiError, errorMessage, request, type Session } from './api'
 type Filters = { from: string; to: string; type: string }
 const empty: Filters = { from: '', to: '', type: '' }
 type Entry = {
-  id: string; date_wib: string; study_day: number; vas_mm: number; type?: string;
+  id: string; date_wib: string; study_day: number; vas_mm: number; type?: string; calendar_policy?: 'discharge_v1' | 'procedure_v1';
   filled_by: string; received_at: string; device_created_at?: string; version: string | null;
   answers: { code: string; value: string; question_label?: string | null; answer_label?: string | null }[];
 }
@@ -71,6 +71,7 @@ export function AssessmentHistory({ participantId, session, onExpired }: {
         : !result ? <p role="status">Memuat assessment…</p> : <>
           {result.data.length === 0 ? <p>Belum ada assessment tersimpan.</p> : result.data.map(entry => <article key={entry.id}>
             <h4>Hari {entry.study_day} · {entry.date_wib} WIB</h4>
+            {entry.calendar_policy && <p>{entry.calendar_policy === 'procedure_v1' ? 'Basis historis: tanggal tindakan' : 'Basis: tanggal pulang'}</p>}
             <p>Tersimpan (server) · {entry.type || 'jenis historis'}</p>
             <p>VAS {entry.vas_mm} mm · {entry.filled_by} · versi {entry.version ?? 'catatan sebelumnya'}</p>
             <p>Diterima {wib(entry.received_at)}</p>

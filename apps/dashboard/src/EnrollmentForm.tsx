@@ -358,14 +358,14 @@ export function EnrollmentForm({
                 <div className="form-grid">
                   <Field
                     id="tanggal_pulang"
-                    label="Tanggal pulang *"
+                    label="Tanggal pulang (Hari 0) *"
                     error={errors.tanggal_pulang}
                   >
                     <input {...attr('tanggal_pulang')} type="date" disabled={locked} />
                   </Field>
                   <Field
                     id="tanggal_tindakan"
-                    label="Tanggal tindakan (hari 0 Daily Assessment)"
+                    label="Tanggal tindakan (metadata klinis)"
                     note="Isi tanggal torakosentesis yang tercatat. Tanpa tanggal ini, pengiriman harian belum dibuka."
                     error={errors.tanggal_tindakan}
                   >

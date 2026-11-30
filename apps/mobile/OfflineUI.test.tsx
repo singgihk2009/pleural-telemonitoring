@@ -9,12 +9,12 @@ import type { AssessmentStatus, Submission } from './src/patient/assessment';
 jest.mock('./src/patient/api', () => ({ ...jest.requireActual('./src/patient/api'), request: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn(), canGoBack: () => false } }));
 const id = '11111111-1111-4111-8111-111111111111'; const revision = '22222222-2222-4222-8222-222222222222';
-const snapshot: AssessmentStatus = { available: true, can_submit: true, study_day: 1, date_wib: new Date(Date.now()+7*3600000).toISOString().slice(0,10), submission_id: '33333333-3333-4333-8333-333333333333', submitted: null,
+const snapshot: AssessmentStatus = { available: true, can_submit: true, study_day: 1, calendar_policy: 'discharge_v1', date_wib: new Date(Date.now()+7*3600000).toISOString().slice(0,10), submission_id: '33333333-3333-4333-8333-333333333333', submitted: null,
   questionnaire: { version: 'SYNTHETIC_V1', questions: [{ code: 'SYNTHETIC', label: 'Item sintetis', required: true, options: [{ id: 1, label: 'Pilihan sintetis' }] }] } };
 const disk = new Map<string,string>(); const logout = jest.fn(); let stored: ReturnType<typeof receipt> | null;
 const originalOS = Platform.OS;
 const originalAppState = Object.getOwnPropertyDescriptor(AppState,'currentState')!;
-function receipt(body: Submission) { return { id: body.submission_id, date_wib: body.date_wib, study_day: 1, type: 'HARIAN', vas_mm: body.vas_mm, filled_by: body.filled_by, version: body.version, device_created_at: body.device_created_at, received_at: new Date().toISOString(), answers: body.answers.map(a => ({ ...a, value: 'SYNTHETIC_OPTION' })) }; }
+function receipt(body: Submission) { return { id: body.submission_id, date_wib: body.date_wib, study_day: body.study_day!, calendar_policy: body.calendar_policy, type: 'HARIAN', vas_mm: body.vas_mm, filled_by: body.filled_by, version: body.version, device_created_at: body.device_created_at, received_at: new Date().toISOString(), answers: body.answers.map(a => ({ ...a, value: 'SYNTHETIC_OPTION' })) }; }
 function patient(offline = false, token = 'SYNTHETIC-ONLY'): Context {
   return { ready: true, busy: false, offline, message: '', acknowledged: true,
     session: { token, expires: '2099-01-01T00:00:00Z' }, profile: { id, status: 'AKTIF', tanggal_pulang: '2026-11-01', credential_revision: revision },

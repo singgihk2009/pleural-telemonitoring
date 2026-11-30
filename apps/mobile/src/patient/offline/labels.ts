@@ -6,6 +6,7 @@ export const stateText: { [state in LocalState]: string } = {
 };
 export const reasonText: { [reason: string]: string } = {
   RECEIPT_MISMATCH: 'Tanda terima tidak cocok. Hentikan dan hubungi tim penelitian.',
+  CALENDAR_POLICY_CHANGED: 'Basis kalender berubah. Isian tetap disimpan dan perlu ditinjau sebelum pengiriman baru.',
   RETENTION_REVIEW: 'Draf lama memerlukan peninjauan; tidak dikirim otomatis.',
   VERSION_DATE_OR_STATUS_CHANGED: 'Versi, tanggal, atau kelayakan berubah. Isian lama tetap disimpan.',
   CONFLICT_CHECK_HISTORY: 'Ada konflik. Periksa riwayat server sebelum melanjutkan.',

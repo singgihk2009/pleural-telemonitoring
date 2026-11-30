@@ -112,7 +112,7 @@ class ResearchEnrollmentTest extends TestCase
     {
         return [
             [['vas_baseline_mm' => -1]], [['vas_baseline_mm' => 101]], [['vas_baseline_mm' => 50.5]], [['vas_baseline_mm' => '50']], [['vas_baseline_mm' => true]], [['vas_baseline_mm' => null]],
-            [['kode' => '']], [['kode' => str_repeat('S', 33)]], [['kelompok' => 'OTHER']], [['tanggal_pulang' => '2026-02-30']], [['tanggal_consent' => 'not-a-date']], [['versi_consent' => '']],
+            [['kode' => '']], [['kode' => str_repeat('S', 33)]], [['kelompok' => 'OTHER']], [['tanggal_pulang' => '2026-02-30']], [['tanggal_pulang' => null]], [['tanggal_consent' => 'not-a-date']], [['versi_consent' => '']],
             [['status' => 'DROP_OUT']], [['status' => 'DROP_OUT', 'alasan_drop_out' => '   ']], [['status' => 'OTHER']],
             [['contact' => ['unexpected' => 'SYNTHETIC']]], [['contact' => ['patient_contact' => str_repeat('S', 41)]]], [['pin' => '012345']], [['credentials' => ['pin' => '012345']]],
         ];

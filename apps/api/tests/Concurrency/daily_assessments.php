@@ -114,7 +114,7 @@ function simultaneous(array $payloads, ?callable $beforeRelease = null): array
 check(Participant::count() === 0 && StaffUser::count() === 0, 'Use a new empty disposable fixture schema; no reset is performed.');
 $setting = SyntheticDailyInstrument::create();
 $today = now('Asia/Jakarta')->toDateString();
-$base = ['version' => $setting->versi, 'date_wib' => $today, 'vas_mm' => 0, 'filled_by' => 'PASIEN',
+$base = ['version' => $setting->versi, 'date_wib' => $today, 'calendar_policy' => 'discharge_v1', 'study_day' => 1, 'vas_mm' => 0, 'filled_by' => 'PASIEN',
     'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
     'answers' => [['code' => 'SYNTHETIC_ITEM', 'option_id' => $setting->nilai_json['questions'][0]['options'][0]['id']]]];
 foreach (['same_identity', 'different_identity', 'same_identity_changed_body'] as $scenario) {
@@ -163,6 +163,19 @@ foreach (['reset', 'revoke'] as $operation) {
     check($results[0][0] === 401, 'A token invalidated after middleware must be rejected inside the assessment transaction.');
     check(DailyEntry::where('responden_id', $participant->id)->count() === 0, 'Credential race created an unauthorized entry.');
 }
+// Hold a submission behind the enrollment lock and commit a calendar change first.
+$participant = Participant::factory()->create(['tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString()]);
+$patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+$token = $patient->createToken('synthetic-calendar-race', ['api'], now()->addHour())->plainTextToken;
+$body = $base + ['submission_id' => (string) Str::uuid()];
+$results = simultaneous([['token' => $token, 'method' => 'POST', 'path' => '/patient/assessments', 'data' => $body]], function () use ($participant, $staffToken): void {
+    [$status] = callApi($staffToken, 'PATCH', '/research/participants/'.$participant->id, [
+        'expected_updated_at' => $participant->updated_at->toISOString(),
+        'tanggal_pulang' => now('Asia/Jakarta')->subDays(2)->toDateString(),
+    ]);
+    check($status === 200, 'The enrollment edit must commit before releasing the waiting submission.');
+});
+check($results[0][0] === 409 && ! $participant->entries()->exists(), 'A racing discharge edit must reject the stale study day.');
 $setting->approver->tokens()->delete();
 check(DB::table('klasifikasi')->count() === 0 && DB::table('peringatan')->count() === 0 && DB::table('notification_deliveries')->count() === 0, 'Unexpected clinical side effects.');
-fwrite(STDOUT, "PASS: real concurrent submissions, identical replay, changed-body and daily conflicts; one immutable entry, response and audit per participant; reset/revocation after middleware block old-token writes; no clinical side effects.\n");
+fwrite(STDOUT, "PASS: real concurrent submissions, identical replay, changed-body and daily conflicts; one immutable entry, response and audit per participant; reset/revocation after middleware block old-token writes; concurrent discharge edit rejects stale study day; no clinical side effects.\n");

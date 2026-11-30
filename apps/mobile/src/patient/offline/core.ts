@@ -28,7 +28,10 @@ export function decode(raw: string): Record {
   check(record.schema === 1 && ['DRAFT','PENDING_SYNC','SYNCING','SYNCED','RECONCILIATION_REQUIRED','REJECTED'].includes(record.state));
   check(record.body && uuid(record.body.submission_id) && typeof record.body.version === 'string');
   check(/^\d{4}-\d{2}-\d{2}$/.test(record.body.date_wib) && Number.isFinite(Date.parse(record.body.device_created_at)));
-  check(record.snapshot && Object.keys(record.snapshot).every(key => ['available','can_submit','submission_id','date_wib','study_day','questionnaire','submitted'].includes(key)));
+  check(record.snapshot && Object.keys(record.snapshot).every(key => ['available','can_submit','submission_id','date_wib','study_day','calendar_policy','questionnaire','submitted'].includes(key)));
+  check(record.snapshot.calendar_policy === undefined || record.snapshot.calendar_policy === 'discharge_v1');
+  check(record.body.calendar_policy === record.snapshot.calendar_policy &&
+    (record.body.calendar_policy ? record.body.study_day === record.snapshot.study_day : record.body.study_day === undefined));
   check(record.snapshot.available === true && record.snapshot.can_submit === true && record.snapshot.submitted === null && record.body.date_wib === record.snapshot.date_wib);
   check(record.snapshot?.questionnaire?.version === record.body.version && record.snapshot.submission_id === record.body.submission_id);
   check(Array.isArray(record.snapshot.questionnaire.questions) && record.snapshot.questionnaire.questions.length > 0 && Array.isArray(record.body.answers));
@@ -41,7 +44,7 @@ export function decode(raw: string): Record {
   check(Number.isFinite(record.createdAt) && Number.isInteger(record.attempts) && record.attempts >= 0 && Number.isFinite(record.nextAttemptAt));
   check(record.body.vas_mm === null || (Number.isInteger(record.body.vas_mm) && record.body.vas_mm >= 0 && record.body.vas_mm <= 100));
   check(record.body.filled_by === null || ['PASIEN','KELUARGA'].includes(record.body.filled_by));
-  check(!('token' in record.body) && !('pin' in record.body) && Object.keys(record.body).every(key => ['submission_id','version','date_wib','vas_mm','filled_by','device_created_at','answers'].includes(key)));
+  check(!('token' in record.body) && !('pin' in record.body) && Object.keys(record.body).every(key => ['submission_id','version','date_wib','calendar_policy','study_day','vas_mm','filled_by','device_created_at','answers'].includes(key)));
   const codes = new Set<string>();
   for (const answer of record.body.answers) {
     check(typeof answer.code === 'string' && !codes.has(answer.code) && Number.isSafeInteger(answer.option_id)); codes.add(answer.code);
@@ -50,20 +53,25 @@ export function decode(raw: string): Record {
   }
   if (record.state !== 'DRAFT') check(record.body.vas_mm !== null && record.body.filled_by !== null);
   if (record.state === 'SYNCED') {
-    check(record.receipt && receiptMatches(record.body, record.receipt));
-    check(Object.keys(record.receipt).every(key => ['id','date_wib','study_day','vas_mm','type','filled_by','received_at','device_created_at','version','answers'].includes(key)));
+    check(record.receipt && receiptMatches(record.body, record.receipt, record.snapshot.study_day));
+    check(Object.keys(record.receipt).every(key => ['id','date_wib','study_day','calendar_policy','vas_mm','type','filled_by','received_at','device_created_at','version','answers'].includes(key)));
   }
   return record;
 }
-export function receiptMatches(body: DraftBody, entry: Assessment): boolean {
+export function receiptMatches(body: DraftBody, entry: Assessment, expectedDay: number | null | undefined = body.study_day): boolean {
   const answers = (items: { code: string; option_id: number }[]) => JSON.stringify(items.map(a => [a.code,a.option_id]).sort((a,b) => String(a[0]).localeCompare(String(b[0]))));
   return !!entry && entry.id === body.submission_id && entry.type === 'HARIAN' && entry.date_wib === body.date_wib && entry.version === body.version &&
+    entry.study_day === expectedDay &&
+    (body.calendar_policy !== undefined ? entry.calendar_policy === body.calendar_policy
+      : entry.calendar_policy === undefined || entry.calendar_policy === 'procedure_v1' || entry.calendar_policy === 'discharge_v1') &&
     Number.isInteger(entry.study_day) && entry.study_day >= 1 && entry.study_day <= 30 && typeof entry.received_at === 'string' && entry.vas_mm === body.vas_mm && entry.filled_by === body.filled_by && Number.isFinite(Date.parse(entry.received_at)) &&
-    Date.parse(entry.device_created_at) === Date.parse(body.device_created_at) && Array.isArray(entry.answers) && answers(entry.answers) === answers(body.answers);
+    typeof entry.device_created_at === 'string' && Date.parse(entry.device_created_at) === Date.parse(body.device_created_at) &&
+    Array.isArray(entry.answers) && entry.answers.every(answer => answer && typeof answer.code === 'string' && Number.isSafeInteger(answer.option_id)) &&
+    answers(entry.answers) === answers(body.answers);
 }
 function canonicalReceipt(entry: Assessment): Assessment {
   return { id: entry.id, date_wib: entry.date_wib, study_day: entry.study_day, vas_mm: entry.vas_mm,
-    type: entry.type, filled_by: entry.filled_by, received_at: entry.received_at, device_created_at: entry.device_created_at,
+    calendar_policy: entry.calendar_policy, type: entry.type, filled_by: entry.filled_by, received_at: entry.received_at, device_created_at: entry.device_created_at,
     version: entry.version, answers: entry.answers.map(answer => ({ code: answer.code, option_id: answer.option_id, value: answer.value })) };
 }
 /** One outstanding item per verified identity/revision; no background/multiprocess workers. */
@@ -84,12 +92,13 @@ export class Queue {
       const old = await this.readUnsafe(); if (old) return old;
       check(snapshot.available && snapshot.can_submit && snapshot.questionnaire && uuid(snapshot.submission_id));
       const canonical: AssessmentStatus = { available: snapshot.available, can_submit: snapshot.can_submit,
-        submission_id: snapshot.submission_id, date_wib: snapshot.date_wib, study_day: snapshot.study_day, submitted: null,
+        submission_id: snapshot.submission_id, date_wib: snapshot.date_wib, study_day: snapshot.study_day, calendar_policy: snapshot.calendar_policy, submitted: null,
         questionnaire: { version: snapshot.questionnaire.version, questions: snapshot.questionnaire.questions.map(q => ({
           code: q.code, label: q.label, required: q.required, options: q.options.map(o => ({ id: o.id, label: o.label })),
         })) } };
       return this.save({ schema: 1, state: 'DRAFT', snapshot: canonical, body: {
         submission_id: snapshot.submission_id, version: snapshot.questionnaire.version, date_wib: snapshot.date_wib,
+        ...(snapshot.calendar_policy && snapshot.study_day !== null ? { calendar_policy: snapshot.calendar_policy, study_day: snapshot.study_day } : {}),
         device_created_at: new Date(now).toISOString(), vas_mm: null, filled_by: null, answers: [],
       }, createdAt: now, attempts: 0, nextAttemptAt: 0, uncertain: false });
     });
@@ -139,9 +148,11 @@ export class Queue {
         const history = await api<{ data: Assessment[]; meta: { total: number } }>(`/patient/assessments?submission_id=${encodeURIComponent(record.body.submission_id)}`); guard();
         const found = history.data.find(entry => entry.id === record!.body.submission_id);
         if (found) {
-          if (!receiptMatches(record.body, found)) return retain('RECONCILIATION_REQUIRED', 'RECEIPT_MISMATCH');
+          if (!receiptMatches(record.body, found, record.snapshot.study_day)) return retain('RECONCILIATION_REQUIRED', 'RECEIPT_MISMATCH');
           return this.save({ ...record, state: 'SYNCED', receipt: canonicalReceipt(found), reason: 'SERVER_HISTORY', nextAttemptAt: 0 });
         }
+        if (status.data.calendar_policy !== record.snapshot.calendar_policy)
+          return retain('RECONCILIATION_REQUIRED', 'CALENDAR_POLICY_CHANGED');
         // Never redate, replace a body or activate late submission to make an item eligible.
         if (now - record.createdAt > 7 * 86400000) return retain('RECONCILIATION_REQUIRED', 'RETENTION_REVIEW');
         if (!status.data.available || !status.data.can_submit || status.data.date_wib !== record.body.date_wib || status.data.study_day !== record.snapshot.study_day || status.data.questionnaire?.version !== record.body.version)
@@ -151,7 +162,7 @@ export class Queue {
         if (quarantine) return retain(quarantine, 'RECONCILIATION_NO_RECEIPT'); // Manual reads only.
         record = await this.save({ ...record, state: 'SYNCING', uncertain: true, attempts: manual && record.attempts >= 5 ? 1 : record.attempts + 1 }); guard();
         const response = await api<{ data: Assessment; replayed: boolean }>('/patient/assessments', record.body); guard();
-        if (typeof response.replayed !== 'boolean' || !receiptMatches(record.body, response.data)) return retain('RECONCILIATION_REQUIRED', 'RECEIPT_MISMATCH');
+        if (typeof response.replayed !== 'boolean' || !receiptMatches(record.body, response.data, record.snapshot.study_day)) return retain('RECONCILIATION_REQUIRED', 'RECEIPT_MISMATCH');
         return this.save({ ...record, state: 'SYNCED', receipt: canonicalReceipt(response.data), reason: 'SERVER_RECEIPT', nextAttemptAt: 0 });
       } catch (error) {
         if (error instanceof ScopeChanged || !current()) throw new ScopeChanged();
