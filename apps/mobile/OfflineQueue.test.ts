@@ -86,10 +86,11 @@ test.each(['midnight','calendar_changed','version','unapproved','already_submitt
   const result = await queue.synchronize(http.api, owner, () => true);
   expect(result?.state).toBe('RECONCILIATION_REQUIRED'); expect(result?.body).toEqual(item.body); expect(http.posts()).toHaveLength(0);
 });
-test.each([false, true])('legacy queue restart across calendar policy change (committed=%s)', async committed => {
+test.each([null, 'procedure_v1', 'discharge_v1'] as const)('legacy queue restart across calendar cutover (history policy=%s)', async historyPolicy => {
+  const committed = historyPolicy !== null;
   const disk = store();
   const item = await pending(new Queue('synthetic-cutover', disk.io));
-  const expectedReceipt = { ...receipt(item.body), calendar_policy: 'procedure_v1' };
+  const expectedReceipt = { ...receipt(item.body), calendar_policy: historyPolicy ?? undefined };
   delete item.snapshot.calendar_policy;
   delete item.body.calendar_policy;
   delete item.body.study_day;
@@ -101,6 +102,27 @@ test.each([false, true])('legacy queue restart across calendar policy change (co
   expect(result?.state).toBe(committed ? 'SYNCED' : 'RECONCILIATION_REQUIRED');
   if (!committed) expect(result?.reason).toBe('CALENDAR_POLICY_CHANGED');
   expect(result?.body).toEqual(item.body);
+  expect((await new Queue('synthetic-cutover', disk.io).read())?.receipt).toEqual(committed ? expectedReceipt : undefined);
+  expect(http.posts()).toHaveLength(0);
+});
+test.each([
+  { calendar_policy: null }, { calendar_policy: 'unknown' }, { date_wib: '2026-11-09' },
+  { study_day: 2 }, { vas_mm: 99 }, { version: 'OTHER' }, { filled_by: 'KELUARGA' },
+  { device_created_at: '2026-11-08T01:00:01Z' }, { received_at: 'invalid' },
+  { answers: [null] }, { answers: [{ code: 'SYNTHETIC_ITEM', option_id: 99 }] },
+])('an already quarantined legacy item rejects a malformed or mismatched history receipt %#', async override => {
+  const disk = store();
+  const queue = new Queue('synthetic-legacy-mismatch', disk.io);
+  const item = await pending(queue);
+  const entry = { ...receipt(item.body), ...override };
+  delete item.snapshot.calendar_policy;
+  delete item.body.calendar_policy;
+  delete item.body.study_day;
+  disk.put(JSON.stringify({ ...item, state: 'RECONCILIATION_REQUIRED' }));
+  const http = server(item.body, path => path.includes('?submission_id=') ? { data: [entry] } : undefined);
+  const result = await queue.synchronize(http.api, owner, () => true, true);
+  expect(result).toMatchObject({ state: 'RECONCILIATION_REQUIRED', reason: 'RECEIPT_MISMATCH', body: item.body });
+  expect(result?.receipt).toBeUndefined();
   expect(http.posts()).toHaveLength(0);
 });
 test('old committed history is acknowledged even after midnight/version expiry', async () => {
@@ -108,9 +130,14 @@ test('old committed history is acknowledged even after midnight/version expiry',
   const http = server(item.body, path => path.endsWith('/status') ? { data: { ...snapshot, date_wib: '2026-11-09', available: false, questionnaire: null } } : path.includes('?submission_id=') ? { data: [receipt(item.body)], meta: { total: 1 } } : undefined);
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('SYNCED'); expect(http.posts()).toHaveLength(0);
 });
-test.each(['body_mismatch','calendar_mismatch','missing_marker'])('%s is never presented as success', async mode => {
+test.each(['body_mismatch','day_mismatch','policy_mismatch','missing_marker'])('%s is never presented as success', async mode => {
   const disk = store(); const queue = new Queue('synthetic-invalid-receipt', disk.io); const item = await pending(queue);
-  const http = server(item.body, path => path === '/patient/assessments' ? mode === 'body_mismatch' ? { data: { ...receipt(item.body), vas_mm: 99 }, replayed: false } : mode === 'calendar_mismatch' ? { data: { ...receipt(item.body), study_day: 2 }, replayed: false } : { data: receipt(item.body) } : undefined);
+  const entry = receipt(item.body);
+  if (mode === 'body_mismatch') entry.vas_mm = 99;
+  if (mode === 'day_mismatch') entry.study_day = 2;
+  if (mode === 'policy_mismatch') entry.calendar_policy = 'procedure_v1';
+  const http = server(item.body, path => path === '/patient/assessments'
+    ? { data: entry, ...(mode === 'missing_marker' ? {} : { replayed: false }) } : undefined);
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('RECONCILIATION_REQUIRED');
   expect(receiptMatches(item.body, { ...receipt(item.body), id: 'ANOTHER-SYNTHETIC-ID' })).toBe(false);
 });

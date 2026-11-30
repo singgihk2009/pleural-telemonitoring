@@ -61,10 +61,13 @@ export function decode(raw: string): Record {
 export function receiptMatches(body: DraftBody, entry: Assessment, expectedDay: number | null | undefined = body.study_day): boolean {
   const answers = (items: { code: string; option_id: number }[]) => JSON.stringify(items.map(a => [a.code,a.option_id]).sort((a,b) => String(a[0]).localeCompare(String(b[0]))));
   return !!entry && entry.id === body.submission_id && entry.type === 'HARIAN' && entry.date_wib === body.date_wib && entry.version === body.version &&
-    (expectedDay == null || entry.study_day === expectedDay) &&
-    (body.calendar_policy ? entry.calendar_policy === body.calendar_policy : entry.calendar_policy === undefined || entry.calendar_policy === 'procedure_v1') &&
+    entry.study_day === expectedDay &&
+    (body.calendar_policy !== undefined ? entry.calendar_policy === body.calendar_policy
+      : entry.calendar_policy === undefined || entry.calendar_policy === 'procedure_v1' || entry.calendar_policy === 'discharge_v1') &&
     Number.isInteger(entry.study_day) && entry.study_day >= 1 && entry.study_day <= 30 && typeof entry.received_at === 'string' && entry.vas_mm === body.vas_mm && entry.filled_by === body.filled_by && Number.isFinite(Date.parse(entry.received_at)) &&
-    Date.parse(entry.device_created_at) === Date.parse(body.device_created_at) && Array.isArray(entry.answers) && answers(entry.answers) === answers(body.answers);
+    typeof entry.device_created_at === 'string' && Date.parse(entry.device_created_at) === Date.parse(body.device_created_at) &&
+    Array.isArray(entry.answers) && entry.answers.every(answer => answer && typeof answer.code === 'string' && Number.isSafeInteger(answer.option_id)) &&
+    answers(entry.answers) === answers(body.answers);
 }
 function canonicalReceipt(entry: Assessment): Assessment {
   return { id: entry.id, date_wib: entry.date_wib, study_day: entry.study_day, vas_mm: entry.vas_mm,

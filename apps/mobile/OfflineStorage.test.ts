@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
+import { ApiError } from './src/patient/api';
+import type { Api } from './src/patient/offline/core';
 import { openQueue } from './src/patient/offline/storage';
 import type { AssessmentStatus } from './src/patient/assessment';
 const owner = '11111111-1111-4111-8111-111111111111';
@@ -33,6 +35,41 @@ test('fresh queue instances recover persisted drafts only for the same patient a
   const differentPatient = await openQueue(nextRevision,revision); expect(await differentPatient.read()).toBeNull();
   expect(data.size).toBe(3); // installation salt, encrypted owner index and item; no account-switch erasure.
   expect(reset.lockedPredecessors).toBe(1); expect(differentPatient.lockedPredecessors).toBe(0);
+});
+test('a quarantined legacy discharge receipt recovers through SecureStore restart and reconnect without a POST', async () => {
+  const queue = await openQueue(owner, revision);
+  await queue.initialize({ ...snapshot, calendar_policy: undefined });
+  await queue.update({ vas_mm: 40, filled_by: 'PASIEN', answers: [{ code: 'SYNTHETIC', option_id: 1 }] });
+  const pending = await queue.confirm();
+  data.set(queue.namespace, JSON.stringify({ ...pending, state: 'RECONCILIATION_REQUIRED', reason: 'RECEIPT_MISMATCH' }));
+
+  const scope = { id: owner, revision };
+  const restarted = await openQueue(owner, revision);
+  const offline: Api = async () => { throw new ApiError(0, 'synthetic disconnect'); };
+  const disconnected = await restarted.synchronize(offline, scope, () => true, true);
+  expect(disconnected?.state).toBe('RECONCILIATION_REQUIRED');
+  const entry = {
+    id: pending.body.submission_id, date_wib: pending.body.date_wib, study_day: snapshot.study_day, calendar_policy: 'discharge_v1',
+    type: 'HARIAN', vas_mm: pending.body.vas_mm, filled_by: pending.body.filled_by, version: pending.body.version,
+    received_at: pending.body.device_created_at, device_created_at: pending.body.device_created_at,
+    answers: pending.body.answers.map(answer => ({ ...answer, value: 'SYNTHETIC_OPTION' })),
+  };
+  const history = `/patient/assessments?submission_id=${pending.body.submission_id}`;
+  const fetch = jest.fn(async (path: string) => {
+    if (path === '/auth/me') return { data: { id: owner, kind: 'patient', credential_revision: revision } };
+    if (path === '/patient/assessments/status') return { data: { ...snapshot, can_submit: false } };
+    if (path === history) return { data: [entry] };
+    throw new Error('Reconciliation must not submit');
+  });
+  const online: Api = async <T,>(path: string) => await fetch(path) as T;
+  const reconnect = (disconnected?.nextAttemptAt ?? 0) + 1;
+  await restarted.synchronize(online, scope, () => true, false, reconnect);
+  expect(fetch).not.toHaveBeenCalled();
+  await restarted.synchronize(online, scope, () => true, true, reconnect);
+  expect(fetch.mock.calls).toEqual([['/auth/me'], ['/patient/assessments/status'], [history]]);
+  expect(await (await openQueue(owner, revision)).read()).toMatchObject({
+    state: 'SYNCED', body: pending.body, receipt: entry,
+  });
 });
 test('concurrent initialization shares one installation salt and namespace', async () => {
   const [a,b] = await Promise.all([openQueue(owner,revision),openQueue(owner,revision)]);
