@@ -1,0 +1,210 @@
+{
+  "definition": {
+    "version": "DO-NOT-PUBLISH-DA-R1",
+    "schedule": {
+      "timezone": "Asia/Jakarta",
+      "first_day": 1,
+      "last_day": 30,
+      "late_policy": "same_day_only"
+    },
+    "questions": [
+      {
+        "code": "Q01",
+        "label": "Apakah Anda sesak saat istirahat?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q02",
+        "label": "Apakah Anda mengalami nyeri dada?",
+        "required": false,
+        "options": [
+          {
+            "value": "NONE",
+            "label": "Tidak"
+          },
+          {
+            "value": "MILD_MODERATE",
+            "label": "Ringan-sedang"
+          },
+          {
+            "value": "SEVERE",
+            "label": "Hebat"
+          }
+        ]
+      },
+      {
+        "code": "Q03",
+        "label": "Apakah bibir atau ujung jari kebiruan?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q04",
+        "label": "Apakah terjadi penurunan kesadaran atau kebingungan?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q05",
+        "label": "Apakah Anda batuk darah?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q06",
+        "label": "Apakah Anda mengalami demam?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q07",
+        "label": "Apakah batuk Anda bertambah?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      },
+      {
+        "code": "Q08",
+        "label": "Apakah bekas tusukan terasa nyeri, rembes, atau bengkak?",
+        "required": false,
+        "options": [
+          {
+            "value": "NO",
+            "label": "Tidak"
+          },
+          {
+            "value": "YES",
+            "label": "Ya"
+          }
+        ]
+      }
+    ]
+  },
+  "evidence": {
+    "instrument": "TN-RDR-001 hlm. 3 Lampiran A dilaporkan pada PR #20; wording, urutan, pilihan dan kode dari kandidat PR #20 dipertahankan. Lihat register keputusan DA-01 dan DA-03. DOCX asli belum diperiksa.",
+    "vas": "Kontrol VAS existing 0–100 mm terpisah dari delapan pertanyaan. Verifikasi instruksi resmi dan bukti versi sebelum publikasi.",
+    "schedule": "CAL-01 dan PR #23: discharge_v1, Asia/Jakarta, hari 1–30, same_day_only sesuai kontrak existing.",
+    "validation": "DO-NOT-PUBLISH. Konflik applicability Q04 belum ditutup. Verifikasi bukti sumber, referensi persetujuan aktual dan waktu berlaku sebelum membuat versi rilis.",
+    "questions": {
+      "Q01": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q01. ",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q01.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q01."
+        }
+      },
+      "Q02": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q02. ",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NONE": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q02.",
+          "MILD_MODERATE": "Pilihan Ringan-sedang pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q02.",
+          "SEVERE": "Pilihan Hebat pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q02."
+        }
+      },
+      "Q03": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q03. ",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q03.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q03."
+        }
+      },
+      "Q04": {
+        "definition": "TN-RDR-001 hlm. 3–4 Lampiran A/B menurut PR #20. Tetap ada di katalog. Apakah tetap tersembunyi saat pasien mengisi mandiri belum dikonfirmasi. Kandidat ini hanya untuk review.",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q04.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q04."
+        }
+      },
+      "Q05": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q05. ",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q05.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q05."
+        }
+      },
+      "Q06": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q06. Per definisi yang dilaporkan: suhu > 37.5°C. Tidak ada evaluasi suhu otomatis.",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q06.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q06."
+        }
+      },
+      "Q07": {
+        "definition": "TN-RDR-001 hlm. 3 Lampiran A menurut PR #20; pembanding dari hari sebelumnya. DA-01 mengonfirmasi tampil pada hari 1 dan boleh kosong.",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q07.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q07."
+        }
+      },
+      "Q08": {
+        "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q08. Satu pertanyaan gabungan. Makna jawaban observasi sebagian belum ditetapkan.",
+        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "options": {
+          "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q08.",
+          "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q08."
+        }
+      }
+    }
+  }
+}

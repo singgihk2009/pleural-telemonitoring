@@ -51,7 +51,10 @@ export function wibToUTC(value:string): string {
 export const syntheticUatReference = 'SYNTHETIC-UAT-TECHNICAL-ONLY'
 export const isSyntheticUatVersion = (version:string) => version.startsWith('SYNTHETIC-UAT-')
 
+export const isReviewOnlyVersion = (version:string) => version.toUpperCase().startsWith('DO-NOT-PUBLISH-')
+
 export function publicationInput(p:Packet,reference:string,effective:string,expires:string,expected:string|null,now=Date.now()) {
+  if(isReviewOnlyVersion(p.definition.version)) throw new InstrumentReviewError('Versi DO-NOT-PUBLISH hanya untuk review.')
   if(!/^[A-Za-z0-9_-]{1,80}$/.test(reference))throw new InstrumentReviewError('Isi referensi persetujuan nyata (1–80 huruf/angka/_/-); jangan membuat referensi pengganti.')
   if(isSyntheticUatVersion(p.definition.version) !== (reference===syntheticUatReference))
     throw new InstrumentReviewError('Paket SYNTHETIC-UAT wajib memakai referensi teknis SYNTHETIC-UAT-TECHNICAL-ONLY.')

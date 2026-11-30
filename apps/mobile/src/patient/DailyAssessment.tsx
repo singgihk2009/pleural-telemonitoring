@@ -187,9 +187,16 @@ function DailyForm() {
               <Heading>{q.label}{q.required ? ' *' : ' (opsional)'}</Heading>
               <View style={{ gap: 12 }}>{q.options.map(option => <Button key={option.id}
                 title={`${answers[q.code] === option.id ? '✓ ' : ''}${option.label}`}
-                secondary={answers[q.code] !== option.id} onPress={() => change({ answers: { ...form.current.answers, [q.code]: option.id } })} />)}</View>
+                secondary={answers[q.code] !== option.id} onPress={() => change({ answers: { ...form.current.answers, [q.code]: option.id } })} />)}
+                {!q.required && answers[q.code] !== undefined && <Button title="Kosongkan jawaban" secondary onPress={() => {
+                  const next = { ...form.current.answers };
+                  delete next[q.code];
+                  change({ answers: next });
+                }} />}
+              </View>
             </Card>)}
             <Card><Heading>Diisi oleh *</Heading>
+              <Copy>Pilih Keluarga jika keluarga mengisi, termasuk saat menjawab dari pengamatan sendiri. Pertanyaan opsional boleh dikosongkan jika jawabannya tidak diketahui.</Copy>
               <Button title={filledBy === 'PASIEN' ? '✓ Pasien' : 'Pasien'} secondary={filledBy !== 'PASIEN'} onPress={() => change({ filledBy: 'PASIEN' })} />
               <Button title={filledBy === 'KELUARGA' ? '✓ Keluarga' : 'Keluarga'} secondary={filledBy !== 'KELUARGA'} onPress={() => change({ filledBy: 'KELUARGA' })} />
             </Card>

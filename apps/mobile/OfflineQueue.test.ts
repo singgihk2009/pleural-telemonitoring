@@ -40,6 +40,22 @@ test.each([0,100])('durable confirmation preserves VAS boundary %s and exact ser
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('SYNCED');
   expect(http.posts()[0].data).toEqual(item.body); expect((await queue.read())?.receipt?.vas_mm).toBe(vas);
 });
+test('reconnecting a family draft with cleared optional answers preserves omission', async () => {
+  const disk = store();
+  const queue = new Queue('synthetic-optional-offline', disk.io);
+  const optional = { ...snapshot, questionnaire: {
+    ...snapshot.questionnaire!, questions: snapshot.questionnaire!.questions.map(q => ({ ...q, required: false })),
+  } };
+  await queue.initialize(optional, NOW);
+  await queue.update({ vas_mm: 40, filled_by: 'KELUARGA', answers: [{ code: 'SYNTHETIC_ITEM', option_id: 1 }] });
+  await queue.update({ vas_mm: 40, filled_by: 'KELUARGA', answers: [] });
+  const queued = await queue.confirm();
+  const restarted = new Queue(queue.namespace, disk.io);
+  const http = server(queued.body);
+  expect((await restarted.synchronize(http.api, owner, () => true))?.receipt?.answers).toEqual([]);
+  expect(http.posts()).toEqual([{ path: '/patient/assessments', data: queued.body }]);
+  expect(queued.body).toMatchObject({ filled_by: 'KELUARGA', answers: [] });
+});
 test('DRAFT begins without a VAS and cannot confirm missing/invalid answers or change original date/version', async () => {
   const disk = store(); const queue = new Queue('synthetic-draft', disk.io);
   const item = await queue.initialize(snapshot, NOW); expect(item.body.vas_mm).toBeNull();

@@ -2700,6 +2700,7 @@ components:
           minimum: 0
           maximum: 100
         filled_by:
+          description: Person who completed the entire form. KELUARGA includes family completion using their own observations. This field does not identify the source of each answer.
           type: string
           enum:
           - PASIEN
@@ -2710,6 +2711,7 @@ components:
           pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
           description: Untrusted device time, UTC with millisecond precision; never determines study day.
         answers:
+          description: Omit unanswered optional questions, including when the answer is unknown. An empty array is valid when the instrument has no required questions. No negative response is inferred from omission.
           type: array
           items:
             $ref: '#/components/schemas/AssessmentAnswerInput'
@@ -2866,6 +2868,7 @@ components:
         version:
           type: string
           pattern: ^[A-Za-z0-9_-]{1,40}$
+          description: Versions beginning with DO-NOT-PUBLISH- (case-insensitive) are reserved for review and rejected on publication.
         expected_current_version:
           type:
           - string

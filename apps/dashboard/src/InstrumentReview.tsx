@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {ApiError,request,type Session} from './api'
-import {parsePacket,publicationInput,InstrumentReviewError,isSyntheticUatVersion,type Packet} from './instrument'
+import {parsePacket,publicationInput,InstrumentReviewError,isSyntheticUatVersion,isReviewOnlyVersion,type Packet} from './instrument'
 
 type Published = {version:string;approved_by:string|null;approved_at:string|null;effective_at:string|null;expires_at:string|null;approval_reference:string|null;definition:unknown}
 type Index = {current_version:string|null;data:Published[];meta:{current_page:number;last_page:number}}
@@ -44,11 +44,11 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
   function changed(){setReview(null);setConfirmed(false);setError('')}
   function prepare(){
     if(!index||uncertain||pending.current)return
-    try{const packet=parsePacket(raw);publicationInput(packet,reference,effective,expires,index.current_version);setReview({packet,expected:index.current_version});setConfirmed(false);setError('')}
+    try{const packet=parsePacket(raw);if(!isReviewOnlyVersion(packet.definition.version))publicationInput(packet,reference,effective,expires,index.current_version);setReview({packet,expected:index.current_version});setConfirmed(false);setError('')}
     catch(e){setReview(null);setError((e as Error).message)}
   }
   async function publish(){
-    if(!review||!confirmed||!index||pending.current||uncertain||denied)return
+    if(!review||isReviewOnlyVersion(review.packet.definition.version)||!confirmed||!index||pending.current||uncertain||denied)return
     pending.current=true;setBusy(true);setError('');setNotice('');let sent=false
     const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),30000)
     try{
@@ -71,6 +71,7 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
     }finally{window.clearTimeout(timeout);pending.current=false;if(live.current)setBusy(false)}
   }
   const syntheticReview=review!==null&&isSyntheticUatVersion(review.packet.definition.version)
+  const reviewOnly=review!==null&&isReviewOnlyVersion(review.packet.definition.version)
   return <div className="modal-backdrop"><section ref={dialog} tabIndex={-1} onKeyDown={e=>{if(e.key==='Escape'&&!pending.current)onClose()}} className="enrollment-modal instrument-modal" role="dialog" aria-modal="true" aria-labelledby="instrument-title">
     <header className="modal-head"><div><span className="eyebrow">PENELITI UTAMA · REVIEW</span><h2 id="instrument-title">Instrumen asesmen harian</h2></div>
       <div><button type="button" className="secondary" disabled={busy} onClick={onClose}>Tutup review</button><button type="button" className="secondary" onClick={()=>{void onLogout()}}>Keluar</button></div>
@@ -81,9 +82,9 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
       {index&&!denied&&<>
         <p>Versi aktif server: <strong>{index.current_version??'Belum ada instrumen aktif'}</strong>. Daftar termasuk versi masa depan/kedaluwarsa; tercatat bukan berarti aktif.</p>
         <section className="form-section"><h3>Dasar dokumen dan keputusan yang masih diperlukan</h3>
-          <p role="status">{review?'Siap ditinjau untuk publikasi eksplisit':receipt?'Versi tercatat; lihat tanda terima server':'Menunggu kelengkapan/persetujuan'}</p>
-          <p>Penggunaan panduan sebagai dasar telah diizinkan dalam tugas PR-15. Ini belum memberikan daftar final wajib/opsional, pemetaan nilai, waktu berlaku atau referensi persetujuan versi ini.</p>
-          <p>Panduan visual halaman 6: delapan kandidat gejala; nyeri dada masih usulan dan pilihan pada gambar berbeda dari catatan. Item kesadaran menyebut keluarga; kontrak saat ini hanya mencatat pengisi untuk seluruh formulir.</p>
+          <p role="status">{reviewOnly?'DO-NOT-PUBLISH · Hanya untuk review':review?'Siap ditinjau untuk publikasi eksplisit':receipt?'Versi tercatat; lihat tanda terima server':'Menunggu kelengkapan/persetujuan'}</p>
+          <p>Periksa keputusan peneliti, sumber setiap pertanyaan dan persetujuan versi sebelum publikasi. Paket DO-NOT-PUBLISH dapat ditinjau di sini.</p>
+          <p>Klarifikasi terbaru menetapkan delapan pertanyaan opsional. Aturan tampil Q04 saat pasien mengisi mandiri masih perlu dikonfirmasi.</p>
           <p>Proposal asli belum tersedia. Health-ITUES, delta VAS, klasifikasi, pengingat dan notifikasi tidak termasuk publikasi ini. Gunakan matriks docs/research/instrument-traceability-pr15.md untuk review peneliti.</p>
         </section>
         <fieldset disabled={busy||uncertain}><legend>Paket definisi yang sudah ditinjau</legend>
@@ -94,19 +95,21 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
           <label>Kedaluwarsa (WIB)<input type="datetime-local" value={expires} onChange={e=>{setExpires(e.target.value);changed()}}/></label>
           <button type="button" className="secondary" onClick={prepare}>Tinjau kesiapan publikasi</button>
         </fieldset>
-        {review&&<section className="form-section"><h3>Ringkasan sebelum publikasi</h3>
+        {review&&<section className="form-section"><h3>{reviewOnly?'Ringkasan kandidat':'Ringkasan sebelum publikasi'}</h3>
           {syntheticReview&&<p><strong>SYNTHETIC-UAT · Pengujian teknis di lingkungan terisolasi</strong></p>}
-          <p>Versi {review.packet.definition.version}; menggantikan versi aktif {review.expected??'tidak ada'}.</p>
+          <p>Versi {review.packet.definition.version}{reviewOnly?'.':`; menggantikan versi aktif ${review.expected??'tidak ada'}.`}</p>
           <p>VAS terpisah: bilangan bulat 0–100 mm, tanpa pilihan awal. Sumber: {review.packet.evidence.vas}</p>
           <p>Jadwal: hari {review.packet.definition.schedule.first_day}–{review.packet.definition.schedule.last_day}, WIB; hanya hari yang sama. Sumber: {review.packet.evidence.schedule}</p>
           <p>Instrumen: {review.packet.evidence.instrument}. Validasi: {review.packet.evidence.validation}</p>
-          <p>Berlaku {effective} WIB; kedaluwarsa {expires} WIB; referensi {reference}.</p>
+          {!reviewOnly&&<p>Berlaku {effective} WIB; kedaluwarsa {expires} WIB; referensi {reference}.</p>}
           {review.packet.definition.questions.map(q=><article key={q.code}><h4>{q.label} · {q.code} · {q.required?'Wajib':'Opsional'}</h4>
             <p>Sumber: {review.packet.evidence.questions[q.code].definition}; wajib/opsional: {review.packet.evidence.questions[q.code].required}</p>
             <ul>{q.options.map(o=><li key={o.value}>{o.label} ({o.value}) — {review.packet.evidence.questions[q.code].options[o.value]}</li>)}</ul></article>)}
+          {!reviewOnly&&<>
           <label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>{syntheticReview?'Saya telah memeriksa paket sintetis dan mengonfirmasi publikasi teknis pada lingkungan UAT terisolasi.':'Saya telah memeriksa sumber, pilihan, jadwal, VAS dan bukti persetujuan versi ini; saya mengonfirmasi publikasi eksplisit.'}</label>
           {syntheticReview?<p>Arsipkan paket dan catatan pengujian PR-17 dengan referensi teknis.</p>:<p>Sitasi dan centang bukan verifikasi tanda tangan digital. Arsipkan matriks/paket lengkap pada catatan persetujuan yang dirujuk; server menyimpan referensi, aktor dan waktu, bukan evidence lokal ini.</p>}
           <button type="button" className="primary" disabled={!confirmed||busy||uncertain} onClick={()=>{void publish()}}>{busy?'Menunggu tanda terima…':'Publikasikan versi ini'}</button>
+          </>}
         </section>}
         {receipt&&<section><h3>Tanda terima publikasi server</h3><p>Versi {receipt.version}; peneliti {receipt.approved_by}; {isSyntheticUatVersion(receipt.version)?'dicatat':'disetujui'} {stamp(receipt.approved_at)}; berlaku {stamp(receipt.effective_at)}; kedaluwarsa {stamp(receipt.expires_at)}; referensi {receipt.approval_reference}.</p></section>}
         <section className="form-section"><h3>Versi tersimpan · hanya baca</h3>
