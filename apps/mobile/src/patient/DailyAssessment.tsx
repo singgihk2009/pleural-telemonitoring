@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, View } from 'react-native';
 import { router } from 'expo-router';
+import { receiptMatches } from './offline/core';
 import { stateText, reasonText } from './offline/labels';
 import { useOfflineQueue } from './offline/context';
 import { usePatient } from './context';
@@ -117,12 +118,18 @@ function DailyForm() {
       // A stable UUID and immutable body survive timeouts while this screen remains mounted.
       pending.current ??= {
         submission_id: state.submission_id, version: state.questionnaire.version,
+        ...(state.calendar_policy && state.study_day !== null ? { calendar_policy: state.calendar_policy, study_day: state.study_day } : {}),
         date_wib: state.date_wib, vas_mm: value, filled_by: filledBy,
         device_created_at: new Date().toISOString(),
         answers: Object.entries(answers).map(([code, option_id]) => ({ code, option_id })),
       };
       setAttempt(true);
-      const result = await api.current<{ data: Assessment; replayed: boolean }>('/patient/assessments', pending.current);
+      const body = pending.current;
+      const result = await api.current<{ data: Assessment; replayed: boolean }>('/patient/assessments', body);
+      if (typeof result.replayed !== 'boolean' || !receiptMatches(body, result.data, state.study_day)) {
+        if (mounted.current) setError(reasonText.RECEIPT_MISMATCH);
+        return;
+      }
       if (mounted.current) {
         setSuccess(result.data); setValue(null); setAnswers({}); setFilledBy(null); pending.current = null; setAttempt(false);
       }
@@ -168,7 +175,7 @@ function DailyForm() {
           <Copy>Hari {state.submitted.study_day} · {state.submitted.date_wib}</Copy>
           <Button title="Lihat riwayat" onPress={() => router.push('/history')} />
         </Card> : !state.available || !questionnaire ? <Notice>Assessment belum tersedia. Instrumen dan jadwal yang disetujui peneliti belum tersedia dari server.</Notice>
-          : state.study_day === null ? <Notice>Tanggal tindakan belum tercatat. Hubungi tim penelitian sebelum mengisi.</Notice>
+          : state.study_day === null ? <Notice>Tanggal pulang belum tercatat. Hubungi tim penelitian sebelum mengisi.</Notice>
           : !state.can_submit ? <Notice>Pengisian tidak tersedia pada hari penelitian ini.</Notice>
           : step === 'vas' ? <>
             <Copy>Hari {state.study_day} · {state.date_wib} WIB</Copy>
@@ -231,6 +238,7 @@ function History() {
         {result.data.length === 0 && <Notice>Belum ada isian tersimpan.</Notice>}
         {result.data.map(entry => <Card key={entry.id}>
           <Heading>Hari {entry.study_day} · {entry.date_wib}</Heading>
+          {entry.calendar_policy === 'procedure_v1' && <Copy>Basis historis: tanggal tindakan</Copy>}
           <Copy>VAS {entry.vas_mm} mm · {entry.filled_by}</Copy>
           <Copy style={styles.muted}>Diterima {new Date(entry.received_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</Copy>
           <Copy>Versi: {entry.version ?? 'Catatan sebelumnya'}</Copy>

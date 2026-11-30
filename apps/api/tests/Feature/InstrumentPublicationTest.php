@@ -164,7 +164,7 @@ class InstrumentPublicationTest extends TestCase
         $status = $this->callApi($patient, 'GET', path: '/patient/assessments/status')->assertOk()
             ->assertJsonPath('data.available', true)->assertJsonPath('data.can_submit', true)->json('data');
         $body = ['submission_id' => $status['submission_id'], 'version' => $status['questionnaire']['version'],
-            'date_wib' => $status['date_wib'], 'vas_mm' => 100, 'filled_by' => 'PASIEN',
+            'date_wib' => $status['date_wib'], 'calendar_policy' => $status['calendar_policy'], 'study_day' => $status['study_day'], 'vas_mm' => 100, 'filled_by' => 'PASIEN',
             'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
             'answers' => [['code' => 'SYNTHETIC_ITEM', 'option_id' => $status['questionnaire']['questions'][0]['options'][0]['id']]]];
         $this->callApi($patient, 'POST', $body, '/patient/assessments')->assertCreated()->assertJsonPath('data.version', $definition['version']);

@@ -33,7 +33,7 @@ class AssessmentController extends Controller
         $patient = $this->patient($request);
         $participant = $patient->participant;
         $today = DailyCalendar::today();
-        $day = DailyCalendar::day($participant->tanggal_tindakan, $today);
+        $day = DailyCalendar::day($participant->tanggal_pulang, $today);
         $setting = $instruments->current();
         $entry = DailyEntry::where('responden_id', $participant->id)->where('tanggal_harian', $today)->first();
         $schedule = $setting?->nilai_json['schedule'];
@@ -41,7 +41,7 @@ class AssessmentController extends Controller
 
         return response()->json(['data' => [
             'available' => (bool) $setting, 'can_submit' => (bool) ($eligible && ! $entry),
-            'date_wib' => $today, 'study_day' => $day, 'submission_id' => (string) Str::uuid(),
+            'date_wib' => $today, 'study_day' => $day, 'calendar_policy' => DailyCalendar::DISCHARGE, 'submission_id' => (string) Str::uuid(),
             'questionnaire' => $setting ? $instruments->publicDefinition($setting) : null,
             'submitted' => $entry ? $this->projection($entry) : null,
         ]]);
@@ -53,6 +53,9 @@ class AssessmentController extends Controller
         $data = $request->validate([
             'submission_id' => ['required', 'uuid'], 'version' => ['required', 'string', 'max:40'],
             'date_wib' => ['required', 'date_format:Y-m-d'],
+            // Contextless requests can replay a pre-cutover receipt but cannot create.
+            'calendar_policy' => ['required_with:study_day', 'in:'.DailyCalendar::DISCHARGE],
+            'study_day' => ['required_with:calendar_policy', 'integer', 'between:1,30', fn ($attribute, $value, $fail) => is_int($value) ?: $fail('Use an integer.')],
             'vas_mm' => ['required', 'integer', 'between:0,100', fn ($attribute, $value, $fail) => is_int($value) ?: $fail('Use an integer.')],
             'filled_by' => ['required', 'in:PASIEN,KELUARGA'],
             'device_created_at' => ['required', 'date_format:Y-m-d\TH:i:s.v\Z'],
@@ -68,6 +71,9 @@ class AssessmentController extends Controller
         usort($data['answers'], fn ($a, $b) => strcmp($a['code'], $b['code']));
         // Explicit field order makes retries independent of JSON object/answer order.
         $canonical = [$data['submission_id'], $data['version'], $data['date_wib'], $data['vas_mm'], $data['filled_by'], $data['device_created_at'], array_map(fn ($a) => [$a['code'], $a['option_id']], $data['answers'])];
+        if (isset($data['calendar_policy'])) {
+            $canonical[] = [$data['calendar_policy'], $data['study_day']];
+        }
         $fingerprint = hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
 
         try {
@@ -83,15 +89,17 @@ class AssessmentController extends Controller
                     abort_unless($existing->responden_id === $participant->id && $existing->submission_fingerprint !== null
                         && hash_equals($existing->submission_fingerprint, $fingerprint), 409, 'Submission identity already used.');
 
-                    return response()->json(['data' => $this->projection($existing), 'replayed' => true]);
+                    return response()->json(['data' => $this->projection($existing, includeCalendar: isset($data['calendar_policy'])), 'replayed' => true]);
                 }
                 $setting = $instruments->current();
                 abort_unless($setting, 409, 'Assessment unavailable.');
                 abort_unless($setting->versi === $data['version'], 409, 'Questionnaire changed. Reload before submitting.');
                 $today = DailyCalendar::today();
-                $day = DailyCalendar::day($participant->tanggal_tindakan, $today);
+                $day = DailyCalendar::day($participant->tanggal_pulang, $today);
                 $schedule = $setting->nilai_json['schedule'];
                 abort_unless($data['date_wib'] === $today && $day !== null && $day >= $schedule['first_day'] && $day <= $schedule['last_day'], 409, 'Assessment date is not currently eligible.');
+                abort_unless(($data['calendar_policy'] ?? null) === DailyCalendar::DISCHARGE
+                    && $data['study_day'] === $day, 409, 'Calendar context changed. Review before submitting.');
                 abort_if(DailyEntry::where('responden_id', $participant->id)->where('tanggal_harian', $today)->exists(), 409, 'Daily assessment already submitted.');
                 $answers = collect($data['answers'])->keyBy('code');
                 $questions = collect($setting->nilai_json['questions'])->keyBy('code');
@@ -108,7 +116,8 @@ class AssessmentController extends Controller
                 $entry = new DailyEntry;
                 $entry->forceFill([
                     'id' => $data['submission_id'], 'responden_id' => $participant->id, 'kelompok' => 'INTERVENSI',
-                    'tanggal_pulang' => $participant->tanggal_pulang, 'tanggal_tindakan' => $participant->tanggal_tindakan, 'tanggal_wib' => $today, 'vas_mm' => $data['vas_mm'],
+                    // The legacy entry snapshot is an anchor discriminator, not clinical metadata.
+                    'tanggal_pulang' => $participant->tanggal_pulang, 'tanggal_wib' => $today, 'vas_mm' => $data['vas_mm'],
                     'tipe' => 'HARIAN', 'diisi_oleh' => $data['filled_by'],
                     'dibuat_di_perangkat_pada' => CarbonImmutable::parse($data['device_created_at'])->utc(),
                     'diterima_server_pada' => now(), 'assessment_setting_id' => $setting->id, 'submission_fingerprint' => $fingerprint,
@@ -177,9 +186,10 @@ class AssessmentController extends Controller
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), ...($filters !== null ? ['filters' => $filters] : [])]]);
     }
 
-    private function projection(DailyEntry $entry, bool $historicalLabels = false): array
+    private function projection(DailyEntry $entry, bool $historicalLabels = false, bool $includeCalendar = true): array
     {
         return ['id' => $entry->id, 'date_wib' => $entry->tanggal_wib->toDateString(), 'study_day' => $entry->hari_ke,
+            ...($includeCalendar ? ['calendar_policy' => $entry->tanggal_tindakan === null ? DailyCalendar::DISCHARGE : DailyCalendar::PROCEDURE] : []),
             'vas_mm' => $entry->vas_mm, 'type' => $entry->tipe, 'filled_by' => $entry->diisi_oleh,
             'received_at' => $entry->diterima_server_pada->toISOString(),
             'device_created_at' => $entry->dibuat_di_perangkat_pada->toISOString(),

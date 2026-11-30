@@ -8,7 +8,7 @@ const revision = '22222222-2222-4222-8222-222222222222';
 const nextRevision = '44444444-4444-4444-8444-444444444444';
 const data = new Map<string,string>();
 const originalOS = Platform.OS;
-const snapshot: AssessmentStatus = { available: true, can_submit: true, date_wib: '2026-11-08', study_day: 1, submission_id: '33333333-3333-4333-8333-333333333333', submitted: null,
+const snapshot: AssessmentStatus = { available: true, can_submit: true, date_wib: '2026-11-08', study_day: 1, calendar_policy: 'discharge_v1', submission_id: '33333333-3333-4333-8333-333333333333', submitted: null,
   questionnaire: { version: 'SYNTHETIC_V1', questions: [{ code: 'SYNTHETIC', label: 'SYNTHETIC_QUEUE_TEST', required: true, options: [{ id: 1, label: 'Synthetic option' }] }] } };
 beforeEach(() => {
   process.env.EXPO_PUBLIC_API_BASE_URL = 'http://localhost:8000/api/v1';

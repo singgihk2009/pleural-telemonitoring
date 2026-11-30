@@ -17,15 +17,11 @@ function useDays() {
     const id = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(id);
   }, []);
-  const legacy = profile ? studyDay(profile.tanggal_pulang, now) : null;
-  const procedure = profile?.tanggal_tindakan;
-  // Older API responses omit the field; a current API's explicit null means day 0 is unknown.
-  const daily = procedure === undefined ? legacy : procedure === null ? null : studyDay(procedure, now);
-  return { legacy, daily, legacyApi: procedure === undefined };
+  return profile ? studyDay(profile.tanggal_pulang, now) : null;
 }
 export function Protected({ children, final = false }: PropsWithChildren<{ final?: boolean }>) {
   const session = usePatient();
-  const { legacy: day } = useDays();
+  const day = useDays();
   if (!session.ready) return <Loading />;
   if (!session.session) return <Redirect href="/" />;
   if (!session.acknowledged) return <Redirect href="/acknowledgement" />;
@@ -161,7 +157,7 @@ export function AcknowledgementScreen() {
 }
 function Home() {
   const session = usePatient();
-  const { daily: day, legacy, legacyApi } = useDays();
+  const day = useDays();
   const closed = day !== null && day > 30;
   const queue = useOfflineQueue();
   return (
@@ -179,11 +175,9 @@ function Home() {
         <Copy>
           {closed
             ? 'Isian harian ditutup. Riwayat tersimpan dan formulir akhir dapat dibuka.'
-            : day === null && !legacyApi
-              ? 'Tanggal tindakan belum tercatat. Hubungi tim penelitian sebelum mengisi.'
-            : legacyApi
-              ? 'Kalender server lama memakai tanggal pulang. Pergantian hari mengikuti WIB.'
-              : 'Hari 0 adalah tanggal tindakan. Pergantian hari mengikuti WIB.'}
+            : day === null
+              ? 'Tanggal pulang belum tercatat. Hubungi tim penelitian sebelum mengisi.'
+              : 'Hari 0 adalah tanggal pulang. Pergantian hari mengikuti WIB.'}
         </Copy>
       </Card>
       {queue?.record && <Card>
@@ -205,7 +199,7 @@ function Home() {
           </Notice>
         </>
       )}
-      {(legacy === null || legacy <= 30) && (
+      {(day === null || day <= 30) && (
         <>
           <View style={local.grid}>
             {(

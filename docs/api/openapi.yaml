@@ -1242,7 +1242,12 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AssessmentStatus'
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AssessmentStatus'
         '401': &id002
           $ref: '#/components/responses/Unauthorized'
         '403': &id003
@@ -1287,10 +1292,10 @@ paths:
       operationId: submitPatientAssessment
       summary: Submit an approved daily assessment
       description: Patient principal only. Server derives identity, group, day zero and receipt time.
-        First submission must match current version, approved same-day WIB schedule and exact catalog
+        First submission must match discharge_v1 calendar policy, current study day, current version, approved same-day WIB schedule and exact catalog
         answers. Participant then credential locks serialize against PR-10 reset/revocation; token is
         checked again inside transaction. Existing UUID plus identical canonical body returns original
-        receipt before current-version/day checks (but after current authorization); changed body, foreign
+        receipt before current-version/day checks (but after current authorization). Requests without calendar context can only replay an exact legacy submission; changed body, foreign
         UUID, duplicate day or stale version returns 409. No classification, score, alert or messaging
         side effects. No plaintext credentials returned. Unknown identity fields are rejected.
       tags:
@@ -1773,7 +1778,7 @@ components:
         tanggal_tindakan:
           type: [string, 'null']
           format: date
-          description: Explicit WIB thoracentesis date for Daily Assessment. Null means unrecorded.
+          description: WIB thoracentesis date for clinical metadata. Null means unrecorded.
         tanggal_pulang:
           type: string
           format: date-time
@@ -2152,7 +2157,7 @@ components:
         tanggal_tindakan:
           type: [string, 'null']
           format: date
-          description: Explicit WIB thoracentesis date for Daily Assessment. Null means unrecorded.
+          description: WIB thoracentesis date for clinical metadata. Null means unrecorded.
         tanggal_pulang:
           type: string
           format: date
@@ -2194,7 +2199,7 @@ components:
         tanggal_tindakan:
           type: [string, 'null']
           format: date
-          description: Explicit WIB thoracentesis date for Daily Assessment. Null means unrecorded.
+          description: WIB thoracentesis date for clinical metadata. Null means unrecorded.
         tanggal_pulang:
           type: string
           format: date
@@ -2262,7 +2267,7 @@ components:
         tanggal_tindakan:
           type: [string, 'null']
           format: date
-          description: Explicit WIB thoracentesis date for Daily Assessment. Null means unrecorded.
+          description: WIB thoracentesis date for clinical metadata. Null means unrecorded.
         tanggal_pulang:
           type: string
           format: date
@@ -2320,7 +2325,7 @@ components:
         tanggal_tindakan:
           type: [string, 'null']
           format: date
-          description: Explicit WIB thoracentesis date for Daily Assessment. Null means unrecorded.
+          description: WIB thoracentesis date for clinical metadata. Null means unrecorded.
         tanggal_pulang:
           type: string
           format: date
@@ -2511,6 +2516,10 @@ components:
           type: integer
           minimum: 1
           maximum: 30
+        calendar_policy:
+          type: string
+          enum: [discharge_v1, procedure_v1]
+          description: Basis used for the stored study day. Omitted only in the original wire representation returned on legacy POST replay.
         vas_mm:
           type: integer
           minimum: 0
@@ -2624,6 +2633,7 @@ components:
       - submission_id
       - date_wib
       - study_day
+      - calendar_policy
       - questionnaire
       - submitted
       properties:
@@ -2640,7 +2650,10 @@ components:
           format: date
         study_day:
           type: [integer, 'null']
-          description: WIB calendar days since recorded thoracentesis, or null when unrecorded.
+          description: Asia/Jakarta civil days since discharge (Day 0), or null when unrecorded.
+        calendar_policy:
+          type: string
+          const: discharge_v1
         questionnaire:
           oneOf:
           - $ref: '#/components/schemas/DailyInstrument'
@@ -2660,6 +2673,9 @@ components:
       - filled_by
       - device_created_at
       - answers
+      dependentRequired:
+        calendar_policy: [study_day]
+        study_day: [calendar_policy]
       properties:
         submission_id:
           type: string
@@ -2670,6 +2686,15 @@ components:
         date_wib:
           type: string
           format: date
+        calendar_policy:
+          type: string
+          const: discharge_v1
+          description: Required for new assessments. Omit only for an exact pre-cutover UUID replay.
+        study_day:
+          type: integer
+          minimum: 1
+          maximum: 30
+          description: Study day from the status snapshot, checked under the enrollment lock.
         vas_mm:
           type: integer
           minimum: 0

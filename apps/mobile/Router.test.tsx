@@ -150,19 +150,17 @@ test('expired persisted session is cleared before network access', async () => {
   expect(SecureStore.deleteItemAsync).toHaveBeenCalled();
   expect(mockFetch).not.toHaveBeenCalled();
 });
-test.each([true, false])('daily home uses explicit procedure date presence (%s)', async hasDate => {
+test.each([true, false])('daily home uses discharge even when procedure is different or missing (%s)', async hasDate => {
   const yesterday = new Date(Date.parse(wibToday + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
-  loginReplies(wibToday, hasDate ? yesterday : null);
+  loginReplies(yesterday, hasDate ? wibToday : null);
   await renderRouter(routes, { initialUrl: '/' });
   await screen.findByText('Selamat datang');
   await enter();
   await screen.findByText('Pernyataan awal');
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
-  await screen.findByText(hasDate ? 'Hari 1 dari 30' : 'Hari penelitian belum tersedia');
-  const daily = screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' });
-  if (hasDate) expect(daily).toBeEnabled();
-  else expect(daily).toBeDisabled();
+  await screen.findByText('Hari 1 dari 30');
+  expect(screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeEnabled();
 });
 
 test('day 31 closes daily navigation and leaves final form available', async () => {

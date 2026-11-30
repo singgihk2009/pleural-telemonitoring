@@ -104,7 +104,7 @@ async function newForm() {
 function fillForm(dialog: HTMLElement, values = { kode: 'SYN-CREATED-002', vas: '0' }) {
   const form = within(dialog)
   fireEvent.change(form.getByLabelText('Kode responden *'), { target: { value: values.kode } })
-  fireEvent.change(form.getByLabelText('Tanggal pulang *'), {
+  fireEvent.change(form.getByLabelText('Tanggal pulang (Hari 0) *'), {
     target: { value: '2026-11-01' },
   })
   fireEvent.change(form.getByLabelText('VAS baseline *'), { target: { value: values.vas } })
@@ -120,7 +120,7 @@ test('sends the procedure date distinctly from discharge during enrollment', asy
   await signIn()
   const dialog = await newForm()
   fillForm(dialog)
-  fireEvent.change(within(dialog).getByLabelText('Tanggal tindakan (hari 0 Daily Assessment)'), {
+  fireEvent.change(within(dialog).getByLabelText('Tanggal tindakan (metadata klinis)'), {
     target: { value: '2026-10-31' },
   })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Daftarkan partisipan' }))
@@ -295,7 +295,7 @@ test('editor preserves immutable identity and locked baseline and submits the ex
     'Kode responden *',
     'Kelompok penelitian *',
     'VAS baseline *',
-    'Tanggal pulang *',
+    'Tanggal pulang (Hari 0) *',
   ])
     expect((within(dialog).getByLabelText(name) as HTMLInputElement).disabled).toBe(true)
   fireEvent.change(within(dialog).getByLabelText('Status penelitian'), {

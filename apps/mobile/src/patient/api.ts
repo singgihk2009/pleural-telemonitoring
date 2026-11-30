@@ -63,9 +63,9 @@ export function retryAfter(value: string | null | undefined): number {
 }
 export type Session = { token: string; expires: string };
 export type Profile = { id: string; status: string; tanggal_pulang: string; tanggal_tindakan?: string | null; credential_revision?: string | null };
-export function studyDay(anchor: string, now = new Date()): number | null {
+export function studyDay(anchor: string | null | undefined, now = new Date()): number | null {
   // Existing Laravel immutable_date responses serialize as UTC midnight.
-  if (!/^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.0+)?Z)?$/.test(anchor)) return null;
+  if (!anchor || !/^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.0+)?Z)?$/.test(anchor)) return null;
   anchor = anchor.slice(0, 10);
   const instant = Date.parse(`${anchor}T00:00:00Z`);
   if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== anchor)

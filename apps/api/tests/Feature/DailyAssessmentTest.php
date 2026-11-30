@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Assessment\DailyCalendar;
 use App\Auth\SecurityAudit;
 use App\Models\AuditLog;
 use App\Models\DailyEntry;
@@ -68,36 +69,64 @@ class DailyAssessmentTest extends TestCase
 
     private function body($setting): array
     {
-        return ['submission_id' => (string) Str::uuid(), 'version' => $setting->versi, 'date_wib' => '2026-11-07', 'vas_mm' => 0,
+        return ['submission_id' => (string) Str::uuid(), 'version' => $setting->versi, 'date_wib' => '2026-11-07', 'calendar_policy' => 'discharge_v1', 'study_day' => 1, 'vas_mm' => 0,
             'filled_by' => 'PASIEN', 'device_created_at' => '2026-11-07T04:55:00.123Z',
             'answers' => [['code' => 'SYNTHETIC_ITEM', 'option_id' => $setting->nilai_json['questions'][0]['options'][0]['id']]]];
     }
 
-    public function test_procedure_day_is_authoritative_at_wib_midnight_and_preserves_legacy_days(): void
+    public function test_discharge_day_is_authoritative_at_wib_midnight_and_preserves_procedure_history(): void
     {
         $setting = SyntheticDailyInstrument::create();
-        $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-05', 'tanggal_tindakan' => '2026-11-06']);
-        $legacy = DailyEntry::factory()->create(['responden_id' => $participant->id, 'tanggal_wib' => '2026-11-06']);
+        $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-06', 'tanggal_tindakan' => '2026-11-04']);
         $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+        $legacyBody = array_diff_key($this->body($setting), array_flip(['calendar_policy', 'study_day']));
+        $legacyBody['date_wib'] = '2026-11-06';
+        $legacy = DailyEntry::factory()->create([
+            'id' => $legacyBody['submission_id'], 'responden_id' => $participant->id,
+            'tanggal_tindakan' => '2026-11-04', 'tanggal_wib' => '2026-11-06',
+            'assessment_setting_id' => $setting->id,
+            'dibuat_di_perangkat_pada' => CarbonImmutable::parse($legacyBody['device_created_at'])->utc(),
+            'submission_fingerprint' => hash('sha256', json_encode([
+                $legacyBody['submission_id'], $legacyBody['version'], $legacyBody['date_wib'],
+                $legacyBody['vas_mm'], $legacyBody['filled_by'], $legacyBody['device_created_at'],
+                [['SYNTHETIC_ITEM', $legacyBody['answers'][0]['option_id']]],
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+        $legacy->symptoms()->create([
+            'symptom_option_id' => $legacyBody['answers'][0]['option_id'],
+            'kode_gejala' => 'SYNTHETIC_ITEM', 'jawaban' => 'SYNTHETIC_A',
+        ]);
+        $original = $legacy->fresh()->getRawOriginal();
         $status = '/patient/assessments/status';
 
         $this->travelTo(CarbonImmutable::parse('2026-11-06 16:59:59 UTC'));
         $token = $this->token($patient);
         $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.date_wib', '2026-11-06')
-            ->assertJsonPath('data.study_day', 0)->assertJsonPath('data.can_submit', false);
+            ->assertJsonPath('data.study_day', 0)->assertJsonPath('data.can_submit', false)
+            ->assertJsonPath('data.submitted.study_day', 2)->assertJsonPath('data.submitted.calendar_policy', 'procedure_v1');
         $this->travelTo(CarbonImmutable::parse('2026-11-06 17:00:00 UTC'));
-        $this->api($token, 'GET', '/participants/'.$participant->id)
-            ->assertOk()->assertJsonPath('data.tanggal_tindakan', '2026-11-06');
         $this->api($token, 'GET', $status)->assertOk()->assertJsonPath('data.date_wib', '2026-11-07')
-            ->assertJsonPath('data.study_day', 1)->assertJsonPath('data.can_submit', true);
+            ->assertJsonPath('data.study_day', 1)->assertJsonPath('data.can_submit', true)->assertJsonPath('data.calendar_policy', 'discharge_v1');
         $body = $this->body($setting);
-        $this->api($token, 'POST', body: array_replace($body, ['date_wib' => '2026-11-06']))->assertConflict();
-        $this->api($token, 'POST', body: $body)->assertCreated()->assertJsonPath('data.study_day', 1);
-        $this->assertDatabaseHas('entri_harian', ['id' => $body['submission_id'], 'tanggal_tindakan' => '2026-11-06', 'hari_ke' => 1]);
-        $this->assertDatabaseHas('entri_harian', ['id' => $legacy->id, 'tanggal_tindakan' => null, 'hari_ke' => 1]);
+        $this->api($token, 'POST', body: array_diff_key($body, array_flip(['calendar_policy', 'study_day'])))->assertConflict();
+        $this->api($token, 'POST', body: array_diff_key($body, ['study_day' => true]))
+            ->assertUnprocessable()->assertJsonValidationErrors('study_day');
+        $this->api($token, 'POST', body: array_diff_key($body, ['calendar_policy' => true]))
+            ->assertUnprocessable()->assertJsonValidationErrors('calendar_policy');
+        $this->api($token, 'POST', body: array_replace($body, ['study_day' => 3]))->assertConflict();
+        $this->api($token, 'POST', body: $body)->assertCreated()->assertJsonPath('data.study_day', 1)
+            ->assertJsonPath('data.calendar_policy', 'discharge_v1');
+        $this->api($token, 'POST', body: $legacyBody)->assertOk()->assertJsonPath('replayed', true)
+            ->assertJsonPath('data.study_day', 2)->assertJsonMissingPath('data.calendar_policy');
+        $this->assertDatabaseHas('entri_harian', ['id' => $body['submission_id'], 'tanggal_tindakan' => null, 'hari_ke' => 1]);
+        $this->assertSame($original, $legacy->fresh()->getRawOriginal());
+
         $staffToken = $this->token($setting->approver);
+        $this->api($staffToken, 'GET', '/participants/'.$participant->id.'/assessments')
+            ->assertOk()->assertJsonPath('data.0.study_day', 1)->assertJsonPath('data.0.calendar_policy', 'discharge_v1')
+            ->assertJsonPath('data.1.study_day', 2)->assertJsonPath('data.1.calendar_policy', 'procedure_v1');
         $this->api($staffToken, 'GET', '/research/participants/'.$participant->id)
-            ->assertOk()->assertJsonPath('data.procedure_date_locked', true);
+            ->assertOk()->assertJsonPath('data.tanggal_tindakan', '2026-11-04')->assertJsonPath('data.procedure_date_locked', true);
         $this->api($staffToken, 'PATCH', '/research/participants/'.$participant->id, [
             'expected_updated_at' => $participant->fresh()->updated_at->toISOString(),
             'tanggal_tindakan' => '2026-11-05',
@@ -122,16 +151,17 @@ class DailyAssessmentTest extends TestCase
         $this->assertDatabaseCount('jawaban_gejala', 0);
     }
 
-    public function test_missing_procedure_date_fails_closed_even_with_discharge_date_and_active_instrument(): void
+    public function test_discharge_calendar_handles_missing_dates_without_using_procedure_as_fallback(): void
     {
         $setting = SyntheticDailyInstrument::create();
         $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-06', 'tanggal_tindakan' => null]);
         $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
         $token = $this->token($patient);
         $this->api($token, 'GET', '/patient/assessments/status')->assertOk()->assertJsonPath('data.available', true)
-            ->assertJsonPath('data.study_day', null)->assertJsonPath('data.can_submit', false);
-        $this->api($token, 'POST', body: $this->body($setting))->assertConflict();
-        $this->assertDatabaseCount('entri_harian', 0);
+            ->assertJsonPath('data.study_day', 1)->assertJsonPath('data.can_submit', true);
+        $this->api($token, 'POST', body: $this->body($setting))->assertCreated();
+        // MySQL enrollment requires a discharge date. A missing anchor still fails closed in the calculator.
+        $this->assertNull(DailyCalendar::day(null, '2026-11-07'));
     }
 
     public function test_synthetic_uat_packet_is_isolated_and_uses_the_complete_publication_and_assessment_flow(): void
@@ -198,6 +228,8 @@ class DailyAssessmentTest extends TestCase
                 'submission_id' => (string) Str::uuid(),
                 'version' => $body['version'],
                 'date_wib' => $available->json('data.date_wib'),
+                'calendar_policy' => $available->json('data.calendar_policy'),
+                'study_day' => $available->json('data.study_day'),
                 'vas_mm' => 0,
                 'filled_by' => 'PASIEN',
                 'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),

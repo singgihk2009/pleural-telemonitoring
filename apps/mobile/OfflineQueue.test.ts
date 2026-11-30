@@ -4,7 +4,7 @@ import { ApiError, retryAfter } from './src/patient/api';
 import type { Api } from './src/patient/offline/core';
 const NOW = Date.parse('2026-11-08T01:00:00.000Z');
 const owner = { id: '11111111-1111-4111-8111-111111111111', revision: '22222222-2222-4222-8222-222222222222' };
-const snapshot: AssessmentStatus = { available: true, can_submit: true, date_wib: '2026-11-08', study_day: 1,
+const snapshot: AssessmentStatus = { available: true, can_submit: true, date_wib: '2026-11-08', study_day: 1, calendar_policy: 'discharge_v1',
   submission_id: '33333333-3333-4333-8333-333333333333', submitted: null,
   questionnaire: { version: 'SYNTHETIC_V1', questions: [{ code: 'SYNTHETIC_ITEM', label: 'Synthetic, not clinical', required: true, options: [{ id: 1, label: 'Synthetic option' }] }] } };
 function store() {
@@ -18,7 +18,7 @@ async function pending(queue: Queue, vas = 0) {
   return queue.confirm();
 }
 function receipt(body: Item['body']): Assessment {
-  return { id: body.submission_id, date_wib: body.date_wib, study_day: 1, vas_mm: body.vas_mm!, type: 'HARIAN',
+  return { id: body.submission_id, date_wib: body.date_wib, study_day: body.study_day!, calendar_policy: body.calendar_policy, vas_mm: body.vas_mm!, type: 'HARIAN',
     filled_by: body.filled_by!, received_at: new Date(NOW + 5000).toISOString(), device_created_at: body.device_created_at,
     version: body.version, answers: body.answers.map(a => ({ ...a, value: 'SYNTHETIC_OPTION' })) };
 }
@@ -86,14 +86,31 @@ test.each(['midnight','calendar_changed','version','unapproved','already_submitt
   const result = await queue.synchronize(http.api, owner, () => true);
   expect(result?.state).toBe('RECONCILIATION_REQUIRED'); expect(result?.body).toEqual(item.body); expect(http.posts()).toHaveLength(0);
 });
+test.each([false, true])('legacy queue restart across calendar policy change (committed=%s)', async committed => {
+  const disk = store();
+  const item = await pending(new Queue('synthetic-cutover', disk.io));
+  const expectedReceipt = { ...receipt(item.body), calendar_policy: 'procedure_v1' };
+  delete item.snapshot.calendar_policy;
+  delete item.body.calendar_policy;
+  delete item.body.study_day;
+  disk.put(JSON.stringify(item));
+  const restarted = new Queue('synthetic-cutover', disk.io);
+  const http = server(item.body, path => committed && path.includes('?submission_id=')
+    ? { data: [expectedReceipt], meta: { total: 1 } } : undefined);
+  const result = await restarted.synchronize(http.api, owner, () => true);
+  expect(result?.state).toBe(committed ? 'SYNCED' : 'RECONCILIATION_REQUIRED');
+  if (!committed) expect(result?.reason).toBe('CALENDAR_POLICY_CHANGED');
+  expect(result?.body).toEqual(item.body);
+  expect(http.posts()).toHaveLength(0);
+});
 test('old committed history is acknowledged even after midnight/version expiry', async () => {
   const disk = store(); const queue = new Queue('synthetic-old-receipt', disk.io); const item = await pending(queue);
   const http = server(item.body, path => path.endsWith('/status') ? { data: { ...snapshot, date_wib: '2026-11-09', available: false, questionnaire: null } } : path.includes('?submission_id=') ? { data: [receipt(item.body)], meta: { total: 1 } } : undefined);
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('SYNCED'); expect(http.posts()).toHaveLength(0);
 });
-test.each(['body_mismatch','missing_marker'])('%s is never presented as success', async mode => {
+test.each(['body_mismatch','calendar_mismatch','missing_marker'])('%s is never presented as success', async mode => {
   const disk = store(); const queue = new Queue('synthetic-invalid-receipt', disk.io); const item = await pending(queue);
-  const http = server(item.body, path => path === '/patient/assessments' ? mode === 'body_mismatch' ? { data: { ...receipt(item.body), vas_mm: 99 }, replayed: false } : { data: receipt(item.body) } : undefined);
+  const http = server(item.body, path => path === '/patient/assessments' ? mode === 'body_mismatch' ? { data: { ...receipt(item.body), vas_mm: 99 }, replayed: false } : mode === 'calendar_mismatch' ? { data: { ...receipt(item.body), study_day: 2 }, replayed: false } : { data: receipt(item.body) } : undefined);
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('RECONCILIATION_REQUIRED');
   expect(receiptMatches(item.body, { ...receipt(item.body), id: 'ANOTHER-SYNTHETIC-ID' })).toBe(false);
 });
