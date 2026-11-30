@@ -1,5 +1,7 @@
 # Keputusan peneliti — belum ada pengesahan final yang dapat diverifikasi
 
+Audit baseline setelah PR #21 tersedia di [register rekonsiliasi protokol](../pr22/decision-register.md).
+
 Jawaban harus merujuk dokumen/versi/halaman atau catatan keputusan yang nyata.
 Jangan menjawab dengan fixture, contoh UI, atau kata “disetujui” tanpa mapping.
 
