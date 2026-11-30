@@ -19,8 +19,17 @@ H §1 adalah sumber substansi HITU-01. Bandingkan referensi wording dengan [kata
 
 | Sumber | Gap implementasi dan penerimaan |
 | --- | --- |
-| H §1–2, target | Beberapa item menyebut pekerjaan, layanan kesehatan dan administratif. Jangan menyimpulkan pasien, staf atau keluarga memenuhi target. Peneliti/metodolog tetapkan populasi, kelompok dan siapa yang boleh menjawab. IT uji status dan RBAC menurut target. |
-| S hlm. 6, H §2 dan R Lampiran E dilaporkan, skala/required/missing | Skala 1–5 pada panduan memberi rentang, label resmi serta allowed values dan makna missing belum final. Peneliti konfirmasi seluruh mapping dan aturan kosong. IT uji missing versus jawaban rendah dan tolak nilai di luar spesifikasi. |
-| S hlm. 6, H §2, scoring | Panduan menyarankan rata-rata item valid dan per area. Tidak ada kalkulasi scoring aktif. Metodolog sahkan pembalikan bila ada, denominator, ambang kelengkapan dan rounding. Uji contoh emas sebelum ekspor skor. |
-| S hlm. 2/6, H §2, R Lampiran E dilaporkan, Day 30 | Ada status pasien review-only. Waktu buka, dependency isian harian, anchor, batas tutup dan offline belum diputuskan. Peneliti sahkan jendela. IT uji hari batas dan cegah submit hingga otorisasi. |
+| H §1 dan HITU-02, target dan tampilan | Responden adalah pasien. Tampilkan seluruh 20 item dalam urutan dan wording v1.0, termasuk placeholder literal. Semua item opsional dan dapat dilewati. |
+| HITU-02, jawaban mentah | Nilai yang dijawab adalah integer 1–5. Label persis tercantum di bawah. Tiada opsi terpilih secara default. Isian yang dilewati tetap null/unanswered. Kontrak simpan/ekspor harus menjaga missing, tanpa mengubahnya menjadi 0, 3 atau respons negatif implisit. |
+| H §2 dan HITU-02, scoring | Sumber final scoring dan mapping item belum tersedia. Total dan subskala tidak dihitung sebelum keduanya diterima dari peneliti. |
+| HITU-02, jadwal dan koreksi | Status pasien masih review-only. Jendela buka/tutup, aturan koreksi dan ketergantungan terhadap isian harian belum diputuskan. |
 | G PR #18, versi dan ekspor | Katalog 1.0, migrasi penyimpanan, endpoint status/review dan dashboard tersedia. Submit dan ekspor jawaban penelitian belum menjadi kontrak aktif. Pengelola data/IT sahkan audit, pseudonimisasi dan versi item pada ekspor sintetis. Dataset usability dipisahkan dari outcome klinis. |
+
+
+| Nilai mentah | Label |
+| --- | --- |
+| 1 | Sangat tidak setuju |
+| 2 | Tidak setuju |
+| 3 | Netral |
+| 4 | Setuju |
+| 5 | Sangat setuju |

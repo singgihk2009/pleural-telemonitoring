@@ -10,7 +10,16 @@ Gunakan lingkungan terisolasi dan peserta sintetis sesuai [PR #17](../../uat/PR-
 - [ ] Uji alat publikasi hanya dengan paket sintetis, provenance, audit, CAS yang basi, bukti publikasi dan riwayat immutable.
 - [ ] Uji EDU-01–04 sesuai fixture. Periksa materi draf tak terlihat, URL artikel/PDF, YouTube dengan/tanpa aplikasinya, koneksi putus dan kembali ke TeleNapas.
 - [ ] Verifikasi Health-ITUES tampil sebagai status/review dengan urutan S01–S20; submit dan scoring belum tersedia. Pastikan respons Daily tidak menghasilkan klasifikasi, alert, follow-up, FCM atau WhatsApp.
-- [ ] Simpan bukti UAT sintetis dan laporkan hasil negatif/terblokir. Gating penelitian mencakup penutupan CAL-01, D16 dan keputusan modul terkait sebelum skenario klinis dapat diterima.
+- [ ] Simpan bukti UAT sintetis dan laporkan hasil negatif/terblokir. Penerimaan penelitian mencakup implementasi CAL-01, keputusan D16 yang masih terbuka, dan keputusan modul terkait.
+
+## Penerimaan implementasi mendatang
+
+Checklist di atas menguji baseline PR #20. Skenario berikut adalah target PR implementasi terpisah dan berstatus NOT VERIFIED.
+
+- [ ] Hari 0 pada tanggal pulang. Uji hari 1/30/31, pergantian WIB dan tanggal tindakan kosong. Periksa status API, submit, dashboard dan pemisahan metadata tindakan.
+- [ ] Upgrade dua basis histori, bandingkan snapshot sebelum/sesudah, replay receipt lama dan verifikasi karantina draft lintas cutover. Uji satu entri per tanggal WIB serta klien versi lama.
+- [ ] Saat Health-ITUES diimplementasikan, tampilkan 20 item kepada pasien, semuanya opsional dan tanpa pilihan awal. Uji label persis, integer 1–5, skip/null, preservasi wording dan larangan skor hingga sumber serta mapping final tersedia.
+- [ ] Simulasikan CLN-01 secara terpisah setelah aturan missing dan staffing tersedia. PR dokumentasi mempertahankan klasifikasi dan notifikasi nonaktif.
 
 ## Hasil otomatis dan status lingkungan
 
@@ -26,3 +35,7 @@ Gunakan lingkungan terisolasi dan peserta sintetis sesuai [PR #17](../../uat/PR-
 | Compose config dan startup lokal | Lulus. Validasi konfigurasi tenang dan container dashboard/API/MySQL sehat. |
 | Perbandingan langsung DOCX RDR-04 dengan JSON | Lulus. SHA-256, 20 pernyataan, empat subskala terurut dan referensi screenshot cocok. |
 | Perangkat fisik, host produksi, dan UAT bersama peneliti | NOT VERIFIED. |
+
+### Validasi pembaruan klarifikasi PR #22
+
+OpenAPI, lint, typecheck, 169 tes Android, 91 tes dashboard, build dashboard dan export Android lulus. Composer validate/lint dan 251 tes Laravel lulus pada MySQL sintetis. Empat tes migrasi opt-in dilewati pada eksekusi pembaruan ini. Bukti eksekusi terpisah pada tabel sebelumnya berasal dari audit awal. Compose config, smoke test `/up`, API health dan dashboard lokal lulus. Respons CORS mengiklankan origin dashboard tetap, termasuk untuk permintaan dari origin lain yang tidak memperoleh izin baca browser.

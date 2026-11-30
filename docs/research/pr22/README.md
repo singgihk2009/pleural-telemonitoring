@@ -13,4 +13,4 @@ Baseline audit adalah `c860e3b834deae7afd82ad551002fbf62247a6ec`, merge PR #21 d
 9. [Checklist UAT dan bukti validasi](uat.md)
 10. [Permintaan klarifikasi kepada peneliti](researcher-questions.md)
 
-**Status review.** PDF protokol etik dan DOCX jawaban RDR asli belum tersedia untuk inspeksi langsung. Kalender dan paket instrumen belum dapat dinyatakan sesuai protokol etik. Pekerjaan teknis tanpa ketergantungan keputusan dapat diteruskan dengan data sintetis.
+**Status review.** PDF protokol etik dan DOCX jawaban RDR asli belum tersedia untuk inspeksi langsung. Peneliti mengonfirmasi protokol final, Hari 0 berbasis tanggal pulang, keberlakuan algoritme pada hlm. 16–17, dan aturan jawaban mentah Health-ITUES. Bukti formal tetap menunggu verifikasi. [Register keputusan](decision-register.md). Pekerjaan teknis tanpa ketergantungan keputusan dapat diteruskan dengan data sintetis.

@@ -1,15 +1,15 @@
 # Jejak kebutuhan dan item Daily Assessment
 
-ID P, V, S, R, H dan G merujuk [register sumber](source-register.md). Halaman R di bawah dilaporkan dalam PR #20. Halaman P masih harus diverifikasi dari PDF asli.
+ID P, V, S, R, H dan G merujuk [register sumber](source-register.md). Halaman R di bawah dilaporkan dalam PR #20. Klarifikasi terbaru merujuk P hlm. 16–17. Isi halaman dan metadata persetujuan masih harus diverifikasi dari PDF asli.
 
 | Kebutuhan | Lokasi sumber | Mapping dan pemilik penerimaan |
 | --- | --- | --- |
-| CAL-01, CAL-02 | S hlm. 2, V hlm. 12, P klaim kalender, R hlm. 5/Lampiran C | Kalender tindakan dan preservasi legacy. Peneliti utama menetapkan anchor dan IT membuktikan kompatibilitas. [Kalender](calendar.md). |
+| CAL-01, CAL-02 | S hlm. 2, V hlm. 12, P klaim kalender, R hlm. 5/Lampiran C | CAL-01 mengonfirmasi tanggal pulang. IT mengoreksi kalender tindakan PR #20 dan membuktikan kompatibilitas legacy. [Kalender](calendar.md). |
 | DA-01 hingga DA-08, D16-02 hingga 05 | V hlm. 6, S hlm. 3, R hlm. 3–4/Lampiran A–B | Mapping di bawah. Peneliti utama mengesahkan setiap baris dan IT menguji schema sebelum publikasi. |
 | DA-VAS | S hlm. 3–4, V hlm. 5, R definisi resmi belum terverifikasi | Kontrol native meminta pilihan eksplisit 0–100. Verifikasi anchor dan wording serta usability perangkat. Pemilik peneliti dan IT. [VasControl](../../../apps/mobile/src/patient/VasControl.tsx). |
 | DA-OFF | S hlm. 7, V hlm. 8, R hlm. 5/Lampiran C | Same-day, UUID, karantina dan receipt. Tim IT menguji replay dan lintas hari tanpa perubahan draft. [UAT](uat.md). |
-| CLN-01 | P dilaporkan hlm. 16–18, V hlm. 9–10, S hlm. 4, 7 | Review aturan dan contoh. Peneliti utama dan klinisi menyetujui matriks serta SOP sebelum integrasi. [Aturan](clinical-rules.md). |
-| OUT-01, HITU-02 | V hlm. 12, S hlm. 4–6, H §1–2, P belum dilacak dan R hlm. 7 dilaporkan | Outcome kedua kelompok dan Health-ITUES dilacak terpisah. Metodolog, penilai hasil dan IT membuktikan scope dan audit. [Gap outcome](outcomes-health-itues.md). |
+| CLN-01 | P hlm. 16–17 menurut CLN-01, V hlm. 9–10, S hlm. 4, 7 | Algoritme dikonfirmasi berlaku. Tim memverifikasi transkripsi dan menyelesaikan aturan missing serta SOP staffing sebelum integrasi. [Aturan](clinical-rules.md). |
+| OUT-01, HITU-02 | V hlm. 12, S hlm. 4–6, H §1–2, P belum dilacak dan R hlm. 7 dilaporkan | Outcome kedua kelompok dan Health-ITUES dilacak terpisah. HITU-02 menetapkan 20 item opsional untuk pasien, raw 1–5 atau null tanpa default. Jendela, koreksi dan scoring tetap terbuka. [Gap outcome](outcomes-health-itues.md). |
 | EDU-01–04 | V hlm. 7, S hlm. 2 dan 7, PR #19 | Katalog versi dan tautan eksternal. Peneliti, pemilik materi dan IT memeriksa hak, URL, akses offline dan perangkat. [Inventaris](implementation-gaps.md). |
 | DATA-01 | V hlm. 12, S hlm. 2 dan 7, G PR #21 | RBAC, jejak akses dan draft kamus ekspor. Pengelola data dan peneliti menyetujui minimisasi dan tes akses. [Kamus draf](../pr21/research-data-dictionary-draft.md). |
 
