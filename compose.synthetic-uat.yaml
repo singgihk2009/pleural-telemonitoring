@@ -1,0 +1,56 @@
+name: telenapas-synthetic-uat
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: telenapas_synthetic_uat_test
+      MYSQL_USER: synthetic_uat
+      MYSQL_PASSWORD: ${UAT_DB_PASSWORD:?Set UAT_DB_PASSWORD in a private file}
+      MYSQL_ROOT_PASSWORD: ${UAT_DB_ROOT_PASSWORD:?Set UAT_DB_ROOT_PASSWORD in a private file}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u $$MYSQL_USER $$MYSQL_DATABASE -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  api:
+    build: apps/api
+    working_dir: /app
+    volumes:
+      - ./apps/api:/app
+      - api_vendor:/app/vendor
+      - api_storage:/app/storage
+      - api_cache:/app/bootstrap/cache
+    environment:
+      APP_ENV: uat
+      APP_DEBUG: "false"
+      APP_KEY: ${UAT_APP_KEY:?Set UAT_APP_KEY in a private file}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: telenapas_synthetic_uat_test
+      DB_USERNAME: synthetic_uat
+      DB_PASSWORD: ${UAT_DB_PASSWORD:?Set UAT_DB_PASSWORD in a private file}
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      TELENAPAS_SYNTHETIC_UAT: "true"
+      TELENAPAS_HEALTH_ITUES_COLLECTION: "true"
+    ports:
+      - "127.0.0.1:18026:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["sh", "-ec", "composer install --no-interaction --prefer-$${COMPOSER_INSTALL_MODE:-dist}; exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/api/v1/synthetic-uat/profile') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 1m
+volumes:
+  mysql_data:
+  api_vendor:
+  api_storage:
+  api_cache:

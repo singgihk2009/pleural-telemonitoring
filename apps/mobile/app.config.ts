@@ -1,23 +1,27 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withAndroidManifest, withDangerousMod } from 'expo/config-plugins';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = process.env.APP_VARIANT;
-  if (variant && variant !== 'uat') throw new Error('Unsupported APP_VARIANT');
   if (!variant) return config as ExpoConfig;
-
-  // EAS evaluates this before bundling. Fail closed if UAT could target another API.
-  if (process.env.EXPO_PUBLIC_API_BASE_URL !== 'https://telenapas.sintaraniapp.net/api/v1') {
-    throw new Error('UAT requires the approved development HTTPS API');
+  const legacy = variant === 'uat';
+  const local = variant === 'synthetic-local';
+  if (!legacy && !local && variant !== 'synthetic-uat') throw new Error('Unsupported APP_VARIANT');
+  const endpoint = process.env.EXPO_PUBLIC_API_BASE_URL;
+  const expected = legacy ? 'https://telenapas.sintaraniapp.net/api/v1'
+    : local ? 'http://127.0.0.1:18026/api/v1' : 'https://uat-telenapas.sintaraniapp.net/api/v1';
+  if (endpoint !== expected || (!legacy && process.env.EXPO_PUBLIC_SYNTHETIC_UAT !== (local ? 'local' : 'remote'))) {
+    throw new Error('The selected UAT variant requires its isolated API configuration');
   }
-  return {
+  const packageSuffix = legacy ? 'uat' : local ? 'synthetic.local' : 'synthetic.uat';
+  const app: ExpoConfig = {
     ...config,
-    name: 'TeleNapas UAT',
+    name: legacy ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
     slug: config.slug ?? 'pleural-telemonitoring',
-    scheme: 'telenapas-uat',
+    scheme: legacy ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
     android: {
       ...config.android,
-      package: 'id.telenapas.patient.uat',
-      // Release UAT has no overlay, shared-media or vibration feature.
+      package: `id.telenapas.patient.${packageSuffix}`,
       blockedPermissions: [
         ...(config.android?.blockedPermissions ?? []),
         'android.permission.SYSTEM_ALERT_WINDOW',
@@ -27,4 +31,21 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ],
     },
   };
+  if (!local) return app;
+
+  // Wired demonstration build only. All cleartext destinations except loopback remain denied.
+  return withDangerousMod(withAndroidManifest(app, manifest => {
+    const application = manifest.modResults.manifest.application?.[0];
+    if (!application) throw new Error('Missing Android application manifest');
+    application.$['android:networkSecurityConfig'] = '@xml/synthetic_uat_network';
+    return manifest;
+  }), ['android', mod => {
+    const { mkdirSync, writeFileSync } = require('node:fs');
+    const { join } = require('node:path');
+    const xml = join(mod.modRequest.platformProjectRoot, 'app/src/main/res/xml');
+    mkdirSync(xml, { recursive: true });
+    writeFileSync(join(xml, 'synthetic_uat_network.xml'),
+      '<?xml version="1.0" encoding="utf-8"?>\n<network-security-config><base-config cleartextTrafficPermitted="false"/><domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain></domain-config></network-security-config>\n');
+    return mod;
+  }]);
 };

@@ -106,7 +106,6 @@ export function HealthItues() {
       {receipt ? <Copy>Penilaian telah tersimpan · versi {receipt.version}.</Copy>
         : !status?.can_submit ? <>
           {status?.reason && <Copy>{statusMessages[status.reason]}</Copy>}
-          {!loading && <Button title="Kirim penilaian · belum tersedia" disabled />}
         </> : <Copy>Semua pernyataan boleh dilewati. Periksa isian sebelum mengirim.</Copy>}
       {!loading && !busy && !receipt && (!status?.can_submit || pending) && <Button title="Periksa status server" secondary onPress={retryStatus} />}
     </Card>

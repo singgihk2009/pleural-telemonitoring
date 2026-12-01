@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
+use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\PatientCredential;
@@ -59,7 +60,7 @@ class HealthItuesController extends Controller
             'submission_id' => $reason === null ? Str::uuid()->toString() : null,
             'instrument' => $reason === null ? $instrument : null,
             'submitted' => $existing ? $this->receipt($existing) : null,
-            'preview' => $reason !== null && ! $existing && $this->syntheticUat() ? $instrument : null,
+            'preview' => $reason !== null && ! $existing && SyntheticUatPublication::isIsolated() ? $instrument : null,
         ]]);
     }
 
@@ -146,18 +147,9 @@ class HealthItuesController extends Controller
     {
         return match (true) {
             $day === null || $day < 30 => 'not_yet_eligible',
-            ! config('health_itues.collection_enabled') => 'collection_disabled',
-            $day > 30 && ! $this->syntheticUat() => 'closure_pending',
+            ! SyntheticUatPublication::isIsolated() || ! config('health_itues.collection_enabled') => 'collection_disabled',
             default => null,
         };
-    }
-
-    private function syntheticUat(): bool
-    {
-        return app()->environment('uat')
-            && config('assessment.synthetic_uat') === true
-            && DB::connection()->getDriverName() === 'mysql'
-            && DB::connection()->getDatabaseName() === 'telenapas_synthetic_uat_test';
     }
 
     private function instrument(): array

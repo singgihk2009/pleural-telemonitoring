@@ -1170,11 +1170,29 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '409':
           description: Topic code, state or expected version conflicts.
+  /api/v1/synthetic-uat/profile:
+    get:
+      operationId: syntheticUatProfile
+      summary: Verify the isolated synthetic UAT API before sending credentials
+      security: []
+      responses:
+        '200':
+          description: Confirms the synthetic profile and Health-ITUES feature flag.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile, health_itues]
+                properties:
+                  profile: {type: string, const: TELENAPAS_SYNTHETIC_UAT}
+                  health_itues: {type: boolean}
+        '404':
+          description: The API is not the isolated synthetic UAT profile.
   /api/v1/patient/health-itues/status:
     get:
       operationId: patientHealthItuesStatus
       summary: Get eligibility and own receipt for the patient Health-ITUES
-      description: Opens on discharge-based WIB study day 30 when collection is enabled. Operational submissions after day 30 are deferred pending the closure decision. Synthetic UAT may exercise days 30 and later in the isolated test schema.
+      description: In the isolated synthetic UAT profile, opens on discharge-based WIB study day 30 when collection is enabled. Operational collection stays disabled. Synthetic UAT can exercise later days while the operational closure decision is pending.
       security:
       - bearerAuth: []
       responses:

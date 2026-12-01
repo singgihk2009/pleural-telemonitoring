@@ -2,6 +2,7 @@
 
 namespace App\Education;
 
+use App\Assessment\SyntheticUatPublication;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +15,10 @@ class EducationCatalog
             $join->on('r.topic_code', '=', 't.code')
                 ->on('r.version', '=', $published ? 't.published_version' : 't.latest_version');
         })->select('r.*', 't.published_version')->orderBy('r.display_order')->orderBy('t.code');
+
+        if ($published && ! SyntheticUatPublication::isIsolated()) {
+            $query->where('t.code', 'not like', 'SYN-UAT-%');
+        }
 
         return $published ? $query->selectRaw("EXISTS (SELECT 1 FROM education_references e WHERE e.revision_id = r.id AND e.type = 'YOUTUBE') AS has_video") : $query;
     }
