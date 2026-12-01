@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {readFileSync} from 'node:fs'
 import {URL as NodeURL} from 'node:url'
-import {cleanup, render, screen} from '@testing-library/react'
+import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, expect, test, vi} from 'vitest'
 import {HealthItuesReview} from './HealthItuesReview'
 import {ApiError, request} from './api'
@@ -17,7 +17,8 @@ test('shows all 20 source-order statements with no collection controls', async (
   await screen.findByText('S20')
   expect(screen.getAllByRole('listitem')).toHaveLength(20)
   expect(screen.getAllByRole('listitem')[0].textContent).toContain(fixture.subscales[0].items[0].statement)
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getByRole('button', {name:'Lihat respons mentah'})).toBeTruthy()
+  expect(vi.mocked(request)).toHaveBeenCalledWith('/research/health-itues/instrument', 'SYNTHETIC', 'GET', undefined, expect.any(AbortSignal))
 })
 
 test('reports denied access without rendering statements', async () => {
@@ -25,4 +26,16 @@ test('reports denied access without rendering statements', async () => {
   render(<HealthItuesReview session={session} onExpired={vi.fn()} />)
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByRole('list')).toBeNull()
+})
+
+
+test('reads coded raw responses on request and displays missing values distinctly', async () => {
+  vi.mocked(request).mockResolvedValueOnce({data:{version:'1.0', subscales:[{label:'Group', items:[{code:'S01', statement:'Item A'}, {code:'S02', statement:'Item B'}]}]}})
+    .mockResolvedValueOnce({data:[{participant_code:'SYNTHETIC-CODE',version:'1.0',answers:{S01:1}}],meta:{current_page:1,last_page:1}})
+  render(<HealthItuesReview session={session} onExpired={vi.fn()} />)
+  fireEvent.click(await screen.findByRole('button', {name:'Lihat respons mentah'}))
+  await screen.findByText('SYNTHETIC-CODE · versi 1.0')
+  expect(screen.getByText('Tidak diisi')).toBeTruthy()
+  expect(screen.getByText('1')).toBeTruthy()
+  expect(vi.mocked(request).mock.calls.every(call => call[2] === 'GET')).toBe(true)
 })

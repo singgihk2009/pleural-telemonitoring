@@ -16,27 +16,7 @@ readmission dan Daily Assessment mengikuti keputusan dan kontrak masing-masing.
 
 ## Fondasi dan batas operasi
 
-API peneliti menampilkan katalog baca-saja dengan versi, identitas HITU-01
-dan checksum DOCX. Akses melalui Gate peneliti existing dan menghasilkan audit
-berkode tetap, tanpa konten respons. Android menampilkan status pengisian
-tertutup tanpa aturan hari lokal. Pratinjau di Android hanya dikirim dalam
-`APP_ENV=uat`, flag synthetic UAT aktif, dan schema MySQL
-`telenapas_synthetic_uat_test`; akun pasien sintetis dipakai untuk uji UI.
-
-Migrasi aditif menyediakan registry versi immutable dan penyimpanan respons
-immutable dengan UUID unik, foreign key versi, dan JSON object jawaban mentah.
-Migrasi tidak mengisi tabel. Version registry dan response store belum dihubungkan
-ke pengiriman operasional. Pemilihan relasi responden ditunda agar schema tidak
-mengunci kelompok, aktor, atau denominator yang belum disepakati. Tabel historis
-`usability` memiliki asumsi kelompok dan pengisi yang tidak diterapkan di modul ini.
-
-Setelah keputusan disahkan, kontrak pengiriman harus memvalidasi identitas
-responden, jendela/versi, kode dan jenis nilai terhadap definisi immutable.
-Gunakan UUID yang sama untuk retry payload identik, tolak perubahan payload
-pada UUID itu, dan tulis respons serta audit dalam satu transaksi. Aturan satu
-respons per orang atau koreksi menunggu HITU-05. Untuk ekspor, kontrak awal
-memisahkan metadata versi dari jawaban mentah per kode; pseudonim, skor, dan akses pengekspor menunggu HITU-04/06. Pertahankan null untuk jawaban kosong. Endpoint kirim dan ekspor
-jawaban belum dibuka.
+[Kontrak respons pasien](patient-contract.md) menjelaskan gate aktivasi, jendela Hari 30, proyeksi mentah untuk peneliti, provenance dan perilaku retry. Kode status menggunakan tanggal pulang dan WIB. Data lama tanpa tautan peserta tetap berada pada penyimpanan lama. Skor, unduh massal, penutupan dan koreksi operasional masih menunggu keputusan.
 
 ## UAT sintetis
 
@@ -44,7 +24,7 @@ jawaban belum dibuka.
 |---|---|
 | Review peneliti | Login staf sintetis dengan role peneliti, buka Health-ITUES, cocokkan S01–S20 dan empat kelompok dengan DOCX. Audit review tercatat. |
 | RBAC | Pasien, IT dan kombinasi peneliti+IT tidak membuka endpoint review. Status pasien biasa tidak berisi preview. |
-| Android UAT terisolasi | Login peserta sintetis. Buka informasi formulir akhir pada hari mana pun. Cocokkan susunan, wording literal, ukuran font besar dan pembaca layar. Tombol pengiriman nonaktif. |
+| Android UAT terisolasi | Login peserta sintetis. Cocokkan susunan, wording literal, ukuran font besar dan pembaca layar. Uji formulir aktif pada Hari 30 dan kondisi penutupan pada kontrak pasien. |
 | Penyimpanan teknis | Pada schema disposable, uji FK versi, idempotency key dan trigger immutable memakai payload sintetis. Migrasi tidak mengisi registry atau respons. |
 | UAT lanjutan setelah keputusan | Uji pilihan dan missing, kelayakan dan jadwal, receipt/replay, audit transaksi, skoring manual dan ekspor sesuai RBAC. |
 

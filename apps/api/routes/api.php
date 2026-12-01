@@ -42,6 +42,8 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
     Route::post('/research/education/{code}/publish', [EducationController::class, 'publish']);
     Route::post('/research/education/{code}/archive', [EducationController::class, 'archive']);
     Route::get('/patient/health-itues/status', [HealthItuesController::class, 'status'])->middleware('throttle:assessment');
+    Route::post('/patient/health-itues/responses', [HealthItuesController::class, 'store'])->middleware('throttle:assessment');
+    Route::get('/research/health-itues/responses', [HealthItuesController::class, 'responses'])->middleware('throttle:assessment');
     Route::get('/research/health-itues/instrument', [HealthItuesController::class, 'review'])->middleware('throttle:assessment');
     Route::get('/research/daily-instruments', [InstrumentPublicationController::class, 'index'])->middleware('throttle:assessment');
     Route::post('/research/daily-instruments/publish', [InstrumentPublicationController::class, 'publish'])->middleware('throttle:assessment');

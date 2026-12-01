@@ -1,0 +1,19 @@
+{
+  "contract_version": "health_itues_response_v1",
+  "instrument_version": "1.0",
+  "scale": [
+    {"value": 1, "label": "Sangat tidak setuju"},
+    {"value": 2, "label": "Tidak setuju"},
+    {"value": 3, "label": "Netral"},
+    {"value": 4, "label": "Setuju"},
+    {"value": 5, "label": "Sangat setuju"}
+  ],
+  "interpretation_version": "1.0",
+  "interpretation_bands": [
+    {"range": "1.00–1.80", "label": "Sangat Rendah / Sangat Buruk"},
+    {"range": "1.81–2.60", "label": "Rendah / Buruk"},
+    {"range": "2.61–3.40", "label": "Sedang / Cukup"},
+    {"range": "3.41–4.20", "label": "Tinggi / Baik"},
+    {"range": "4.21–5.00", "label": "Sangat Tinggi / Sangat Baik"}
+  ]
+}
