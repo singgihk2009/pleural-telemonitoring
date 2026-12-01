@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchPilot;
+use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\ParticipantContact;
@@ -164,6 +166,18 @@ class EnrollmentController extends Controller
             'id' => ['prohibited'], 'pin' => ['prohibited'], 'credentials' => ['prohibited'],
             'created_at' => ['prohibited'], 'updated_at' => ['prohibited'],
         ]);
+        $code = $participant?->kode ?? $data['kode'];
+        $consent = $data['versi_consent'] ?? $participant?->versi_consent;
+        $syntheticCode = str_starts_with(strtoupper($code), 'SYN-UAT-');
+        $syntheticConsent = str_starts_with(strtoupper($consent), 'SYNTHETIC-UAT');
+        $hasContactValues = array_any($data['contact'] ?? [], fn ($value) => $value !== null);
+        if (app()->environment('uat') && (! SyntheticUatPublication::isIsolated()
+            || ! str_starts_with($code, 'SYN-UAT-') || $consent !== 'SYNTHETIC-UAT' || $hasContactValues)) {
+            throw ValidationException::withMessages(['kode' => ['UAT hanya menerima peserta sintetis tanpa data kontak.']]);
+        }
+        if (ResearchPilot::configured() && ($syntheticCode || $syntheticConsent)) {
+            throw ValidationException::withMessages(['kode' => ['Kode dan consent sintetis tidak berlaku pada pilot penelitian.']]);
+        }
         $reason = $request->exists('alasan_drop_out') ? ($data['alasan_drop_out'] ?? null) : $participant?->alasan_drop_out;
         if ($state === 'DROP_OUT' && (! is_string($reason) || trim($reason) === '')) {
             throw ValidationException::withMessages(['alasan_drop_out' => ['Alasan wajib diisi untuk DROP_OUT.']]);

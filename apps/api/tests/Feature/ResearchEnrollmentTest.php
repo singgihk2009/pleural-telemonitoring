@@ -77,6 +77,42 @@ class ResearchEnrollmentTest extends TestCase
         return ['expected_updated_at' => $participant->fresh()->updated_at->toISOString()];
     }
 
+    public function test_synthetic_uat_accepts_empty_contacts_but_rejects_contact_values_on_create_and_update(): void
+    {
+        $pi = $this->staff(ResearchRoleCode::Researcher);
+        $db = DB::connection();
+        $schema = $db->getDatabaseName();
+        $environment = app()->environment();
+        try {
+            app()->instance('env', 'uat');
+            config(['assessment.synthetic_uat' => true]);
+            // PDO stays connected to the disposable test schema.
+            $db->setDatabaseName('telenapas_synthetic_uat_test');
+            $body = array_replace($this->input(), ['kode' => 'SYN-UAT-EMPTY-CONTACT', 'versi_consent' => 'SYNTHETIC-UAT']);
+            $nullOnly = ['initials' => null, 'patient_contact' => null, 'family_contact' => null];
+            foreach ([null, (object) [], $nullOnly] as $index => $contact) {
+                $id = $this->callAs($pi, 'POST', '/participants', array_replace($body, [
+                    'kode' => $body['kode'].'-'.$index, 'contact' => $contact,
+                ]))->assertCreated()->assertJsonPath('data.contact', null)->json('data.id');
+                $participant = Participant::findOrFail($id);
+                $this->callAs($pi, 'PATCH', '/participants/'.$id, ['contact' => $contact] + $this->version($participant))
+                    ->assertOk()->assertJsonPath('data.contact', null);
+            }
+            foreach (array_keys($nullOnly) as $field) {
+                $contact = array_replace($nullOnly, [$field => '0']);
+                $this->callAs($pi, 'POST', '/participants', $body + ['contact' => $contact])
+                    ->assertUnprocessable()->assertJsonValidationErrors('kode');
+                $this->callAs($pi, 'PATCH', '/participants/'.$participant->id, ['contact' => $contact] + $this->version($participant))
+                    ->assertUnprocessable()->assertJsonValidationErrors('kode');
+            }
+            $this->assertDatabaseCount('responden', 3);
+            $this->assertDatabaseCount('kontak_responden', 0);
+        } finally {
+            $db->setDatabaseName($schema);
+            app()->instance('env', $environment);
+        }
+    }
+
     public function test_researcher_enrolls_both_groups_with_encrypted_optional_contacts_and_no_app_credentials(): void
     {
         $pi = $this->staff(ResearchRoleCode::Researcher);

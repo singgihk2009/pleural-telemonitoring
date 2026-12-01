@@ -1,5 +1,6 @@
 <?php
 
+use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\ResearchRoleCode;
 use App\Education\EducationCatalog;
@@ -12,6 +13,11 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
 Artisan::command('telenapas:create-staff', function () {
+    if (ResearchPilot::configured() && ! ResearchPilot::enabled()) {
+        $this->error('Research pilot is disabled or misconfigured.');
+
+        return 1;
+    }
     // Trusted console operator only; no password argument, environment variable or default account.
     $email = mb_strtolower(trim($this->ask('Staff email')));
     $name = $this->ask('Staff name');

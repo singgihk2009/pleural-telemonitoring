@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchPilot;
+use App\Assessment\SyntheticUatPublication;
 use App\Auth\ResearchRoleCode;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
@@ -50,6 +52,14 @@ class AuthController extends Controller
             $participant = Participant::where('kode', $data['code'])->lockForUpdate()->first();
             $credential = $participant ? PatientCredential::whereKey($participant->id)->lockForUpdate()->first() : null;
             $correct = Hash::check($data['pin'], $credential?->pin_hash ?? $dummy);
+            if ($participant && (
+                (app()->environment('uat') && (! SyntheticUatPublication::isIsolated()
+                    || ! str_starts_with($participant->kode, 'SYN-UAT-') || $participant->versi_consent !== 'SYNTHETIC-UAT'))
+                || (ResearchPilot::configured() && (str_starts_with(strtoupper($participant->kode), 'SYN-UAT-')
+                    || str_starts_with(strtoupper($participant->versi_consent), 'SYNTHETIC-UAT')))
+            )) {
+                return $this->invalid($request);
+            }
             if (! $correct || ! $credential || $credential->revoked_at !== null || $participant->kelompok !== 'INTERVENSI' || $participant->status !== 'AKTIF') {
                 return $this->invalid($request);
             }

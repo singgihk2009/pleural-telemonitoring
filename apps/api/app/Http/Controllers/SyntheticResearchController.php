@@ -8,6 +8,7 @@ use App\Auth\SecurityAudit;
 use App\Models\Outcome;
 use App\Models\Participant;
 use App\Research\HealthItuesPreview;
+use App\Research\ResearchCsv;
 use App\Research\SyntheticResearchData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -87,28 +88,14 @@ class SyntheticResearchController extends Controller
         abort_unless(isset(SyntheticResearchData::COLUMNS[$dataset]), 404);
         $audit->record($request, 'synthetic_research.export_requested', 'AUTHORIZED', $dataset, 'research_export');
 
-        return response()->streamDownload(function () use ($dataset, $research) {
-            $stream = fopen('php://output', 'wb');
-            try {
-                fputcsv($stream, SyntheticResearchData::COLUMNS[$dataset], escape: '');
-                foreach ($research->rows($dataset) as $row) {
-                    fputcsv($stream, array_map(self::csvCell(...), $row), escape: '');
-                }
-            } finally {
-                fclose($stream);
-            }
-        }, 'telenapas-synthetic-'.$dataset.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store, private']);
+        return ResearchCsv::download('telenapas-synthetic-'.$dataset.'.csv', SyntheticResearchData::COLUMNS[$dataset],
+            $research->rows($dataset));
     }
 
     private function authorizeResearch(): void
     {
         abort_unless(SyntheticUatPublication::isIsolated(), 404);
         Gate::authorize('create', Participant::class);
-    }
-
-    private static function csvCell(mixed $cell): mixed
-    {
-        return is_string($cell) && preg_match('/^(?:[\r\n\t]|\s*[=+@-])/u', $cell) ? "'".$cell : $cell;
     }
 
     private function page($page, callable $map): JsonResponse

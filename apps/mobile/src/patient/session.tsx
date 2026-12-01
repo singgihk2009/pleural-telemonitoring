@@ -54,7 +54,12 @@ export function PatientProvider({ children }: PropsWithChildren) {
       }));
     }
   }
-  async function verifySyntheticServer() {
+  async function verifyServerMode() {
+    if (process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true') {
+      const { profile } = await request<{ profile: string }>('/research-pilot/profile');
+      if (profile !== 'TELENAPAS_RESEARCH_PILOT') throw new ApiError(404, 'API pilot penelitian belum aktif.');
+      return;
+    }
     if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT) return;
     try {
       const { profile, health_itues } = await request<{ profile: string; health_itues: boolean }>('/synthetic-uat/profile');
@@ -95,7 +100,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
         setState((s) => ({ ...s, ready: true, busy: false }));
         return;
       }
-      await verifySyntheticServer();
+      await verifyServerMode();
       if (run !== generation.current) return;
       const profile = await identity(session);
       if (run !== generation.current) return;
@@ -167,7 +172,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
     try {
       if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !code.trim().startsWith('SYN-UAT-'))
         throw new ApiError(400, 'Gunakan kode peserta sintetis SYN-UAT-.');
-      await verifySyntheticServer();
+      await verifyServerMode();
       if (run !== generation.current) return;
       const response = await request<{
         access_token: string;

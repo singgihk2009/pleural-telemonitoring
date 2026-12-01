@@ -83,8 +83,9 @@ export function errorMessage(error: unknown): string {
   return 'Layanan belum dapat memproses permintaan. Coba lagi nanti.'
 }
 
-export async function downloadResearchCsv(dataset: string, token: string): Promise<void> {
-  const response = await fetch(`${base}/research/synthetic-data/exports/${encodeURIComponent(dataset)}`, {
+export async function downloadResearchCsv(dataset: string, token: string, mode: 'synthetic' | 'pilot' = 'synthetic'): Promise<void> {
+  const section = mode === 'pilot' ? 'pilot' : 'synthetic-data'
+  const response = await fetch(`${base}/research/${section}/exports/${encodeURIComponent(dataset)}`, {
     credentials: 'omit',
     cache: 'no-store',
     headers: {Accept: 'text/csv', Authorization: `Bearer ${token}`},
@@ -94,7 +95,7 @@ export async function downloadResearchCsv(dataset: string, token: string): Promi
   const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = url
-  link.download = `telenapas-synthetic-${dataset}.csv`
+  link.download = `telenapas-${mode === 'pilot' ? 'research' : 'synthetic'}-${dataset}.csv`
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

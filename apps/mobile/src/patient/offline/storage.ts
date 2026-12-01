@@ -20,7 +20,7 @@ export async function openQueue(id: string, revision: string): Promise<Queue> {
     if (!/^[0-9a-f]{64}$/.test(value)) throw new Error('Kunci instalasi tidak valid.');
     return value;
   });
-  const origin = apiBase();
+  const origin = process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true' ? `research-pilot:${apiBase()}` : apiBase();
   const digest = (value: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
   const ownerHash = await digest(`telenapas.offline.owner.v1\0${salt}\0${origin}\0${id}`);
   const hash = await digest(`telenapas.offline.v1\0${salt}\0${origin}\0${id}\0${revision}`);
