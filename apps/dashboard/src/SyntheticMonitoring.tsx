@@ -7,6 +7,7 @@ type Row = {
   id: string; level: string; step: number; state: string; participant_code: string; date_wib: string;
   instrument_version: string | null; rule_version: string; rules: string[]; deadline_at: string | null;
   vas: number | null; baseline: number | null; delta: number | null; sla_breached: boolean;
+  escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
 }
 type Page = { synthetic_uat: boolean; data: Row[]; meta: { current_page: number; last_page: number } }
@@ -60,7 +61,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     try {
       const result = await request<{ synthetic_uat: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
       if (!result.synthetic_uat) throw new Error('Unexpected profile')
-      setNotice(result.created === undefined ? `Status simulasi ${result.state}.` : `${result.created} kasus baru untuk simulasi absensi.`)
+      setNotice(result.created === undefined ? `Status simulasi ${result.state}.` : `${result.created} kejadian simulasi dicatat.`)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()
       else setNotice('Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
@@ -79,6 +80,8 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     <label>Tanggal WIB<input type="date" value={date} onChange={e => { invalidate(); setPage(1); setDate(e.target.value) }} /></label>
     <button type="button" className="secondary" disabled={busy} onClick={() => { invalidate(); setReload(n => n + 1) }}>Muat ulang</button>
     {results && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
+    {results && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
+      onClick={() => { void update(base + '/escalations', {}) }}>Periksa eskalasi SLA simulasi</button>}
     {notice && <p role="status">{notice}</p>}
     {error ? <p role="alert">{error}</p> : !results ? <p>Memuat simulasi…</p> : <>
       {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
@@ -88,6 +91,8 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         <p>VAS {row.vas ?? '—'} · Baseline {row.baseline ?? '—'} · Delta {row.delta ?? '—'}</p>
         {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
         {row.deadline_at && <Deadline deadline={row.deadline_at} active={row.step === 0} breached={row.sla_breached} />}
+        {row.escalated_at && <p>Eskalasi simulasi {stamp(row.escalated_at)} WIB · {row.escalation_reason === 'SLA_EXPIRED_LATE_ACK'
+          ? 'Konfirmasi terlambat' : 'SLA habis sebelum dikonfirmasi'}</p>}
         {row.reassessment && <p>VAS ulang {row.reassessment.vas} mm · {row.reassessment.level}</p>}
         {row.level !== 'HIJAU' && row.step < 3 && <button type="button" className="secondary" disabled={busy}
           onClick={() => { void update(`${base}/${row.id}/follow-up`, { expected_step: row.step }) }}>

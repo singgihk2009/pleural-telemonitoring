@@ -1170,6 +1170,159 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '409':
           description: Topic code, state or expected version conflicts.
+  /api/v1/patient/synthetic-communication/contacts:
+    get:
+      operationId: syntheticContactDirectory
+      summary: Read runtime contacts for the isolated synthetic patient
+      security: *id001
+      responses:
+        '200':
+          description: Non-cacheable list of configured nurse and researcher contacts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data]
+                properties:
+                  synthetic_uat: {const: true}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [role, label, phone]
+                      properties:
+                        role: {type: string, enum: [nurse, researcher]}
+                        label: {type: string}
+                        phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
+        '404':
+          description: Synthetic communication is disabled.
+  /api/v1/patient/synthetic-communication/inbox:
+    post:
+      operationId: syntheticNotificationInbox
+      summary: Materialize due reminders and return the next local reminder plan
+      description: Idempotent per patient, reminder kind and date or reassessment. Delivery status describes the in-app record.
+      security: *id001
+      parameters: &syntheticCommunicationPage
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Paginated own inbox and future dates for device-local scheduling.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data, schedule, meta]
+                properties:
+                  synthetic_uat: {const: true}
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/SyntheticReminder'
+                      - type: object
+                        required: [read_at, delivery_status]
+                        properties:
+                          read_at: {type: [string, 'null'], format: date-time}
+                          delivery_status: {const: IN_APP_AVAILABLE}
+                  schedule:
+                    type: array
+                    items: {$ref: '#/components/schemas/SyntheticReminder'}
+                  meta: {$ref: '#/components/schemas/SyntheticCommunicationPage'}
+  /api/v1/patient/synthetic-communication/inbox/{id}/read:
+    post:
+      operationId: syntheticNotificationRead
+      summary: Mark a reminder read and preserve its first read timestamp
+      security: *id001
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, pattern: '^[a-f0-9]{64}$'}
+      responses:
+        '200':
+          description: Synthetic marker and data with reminder ID and first read timestamp.
+        '404':
+          description: Communication disabled or reminder inaccessible.
+  /api/v1/patient/synthetic-communication/incidents:
+    get:
+      operationId: syntheticIncidentHistory
+      summary: Read paginated incident reports belonging to the synthetic patient
+      security: *id001
+      parameters: *syntheticCommunicationPage
+      responses:
+        '200': &syntheticIncidentList
+          description: Synthetic incident history and pagination.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data, meta]
+                properties:
+                  synthetic_uat: {const: true}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/SyntheticIncidentReceipt'}
+                  meta: {$ref: '#/components/schemas/SyntheticCommunicationPage'}
+    post:
+      operationId: syntheticIncidentSubmit
+      summary: Submit a synthetic incident report
+      description: Stores an unverified report. The same submission UUID and matching fields return the original receipt.
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SyntheticIncidentInput'}
+      responses:
+        '201': &syntheticIncidentWrite
+          description: Synthetic marker, replay flag and incident receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data, replayed]
+                properties:
+                  synthetic_uat: {const: true}
+                  data: {$ref: '#/components/schemas/SyntheticIncidentReceipt'}
+                  replayed: {type: boolean}
+        '200': *syntheticIncidentWrite
+        '409':
+          description: Submission UUID conflict.
+        '422':
+          description: Invalid values or future WIB incident date.
+  /api/v1/research/synthetic-communication/incidents:
+    get:
+      operationId: syntheticIncidentReview
+      summary: Review coded synthetic reports as the authorized lead researcher
+      security: *id001
+      parameters: *syntheticCommunicationPage
+      responses:
+        '200': *syntheticIncidentList
+        '403':
+          description: Missing researcher authority.
+  /api/v1/research/synthetic-monitoring/escalations:
+    post:
+      operationId: syntheticEscalateSla
+      summary: Scan for synthetic cases without acknowledgement by their SLA deadline
+      description: Authorized lead researcher action. Appends at most one audit event per case and sends no notification or communication.
+      security: *id001
+      responses:
+        '200':
+          description: Synthetic marker and count of newly recorded cases.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, created]
+                properties:
+                  synthetic_uat: {const: true}
+                  created: {type: integer, minimum: 0}
+        '403':
+          description: Missing researcher authority.
+        '404':
+          description: Synthetic communication or monitoring is disabled.
   /api/v1/patient/synthetic-monitoring:
     get:
       operationId: syntheticMonitoringPatient
@@ -1291,6 +1444,10 @@ paths:
                           step: {type: integer}
                           deadline_at: {type: [string, 'null'], format: date-time}
                           sla_breached: {type: boolean}
+                          escalated_at: {type: [string, 'null'], format: date-time}
+                          escalation_reason:
+                            type: [string, 'null']
+                            enum: [SLA_EXPIRED_WITHOUT_ACK, SLA_EXPIRED_LATE_ACK, null]
                           reassessment:
                             anyOf:
                             - $ref: '#/components/schemas/SyntheticMonitoringRepeat'
@@ -1891,6 +2048,37 @@ components:
                 type: array
                 items: {$ref: '#/components/schemas/EducationRevision'}
         meta: {$ref: '#/components/schemas/EducationPageMeta'}
+    SyntheticReminder:
+      type: object
+      required: [id, kind, due_at]
+      properties:
+        id: {type: string, pattern: '^[a-f0-9]{64}$'}
+        kind: {type: string, enum: [DAILY, VAS_REPEAT, HEALTH_ITUES]}
+        due_at: {type: string, format: date-time}
+    SyntheticCommunicationPage:
+      type: object
+      required: [current_page, last_page]
+      properties:
+        current_page: {type: integer, minimum: 1}
+        last_page: {type: integer, minimum: 1}
+    SyntheticIncidentInput:
+      type: object
+      required: [submission_id, kind, date_wib, place, reason]
+      properties:
+        submission_id: {type: string, format: uuid}
+        kind: {type: string, enum: [IGD, RAWAT_INAP, TINDAKAN_ULANG]}
+        date_wib: {type: string, format: date}
+        place: {type: string, minLength: 1, maxLength: 120}
+        reason: {type: string, minLength: 1, maxLength: 320}
+    SyntheticIncidentReceipt:
+      allOf:
+      - $ref: '#/components/schemas/SyntheticIncidentInput'
+      - type: object
+        required: [received_at, verification]
+        properties:
+          received_at: {type: string, format: date-time}
+          verification: {const: BELUM_DIVERIFIKASI}
+          participant_code: {type: string}
     SyntheticMonitoringFinding:
       type: object
       properties:

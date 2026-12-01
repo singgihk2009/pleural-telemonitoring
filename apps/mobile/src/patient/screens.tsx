@@ -1,3 +1,5 @@
+import { ContactDirectory, IncidentReports } from './SyntheticCommunication';
+import { NotificationInbox } from './Reminders';
 import { SyntheticMonitoring } from './SyntheticMonitoring';
 import { HealthItues } from './HealthItues';
 import { EducationCatalog } from './EducationCatalog';
@@ -227,6 +229,9 @@ function Home() {
         </>
       )}
       {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <>
+        <Button title="Kotak masuk pengingat" secondary onPress={() => router.push('/notifications')} />
+        {closed && <Button title="Lapor kejadian" secondary onPress={() => router.push('/event')} />}
+        {closed && <Button title="Kontak penelitian" secondary onPress={() => router.push('/contact')} />}
         <Button title="Monitoring simulasi UAT" secondary onPress={() => router.push('/feedback')} />
         <Button title="VAS ulang simulasi UAT" secondary onPress={() => router.push('/repeat')} />
       </>}
@@ -301,32 +306,18 @@ export function RepeatScreen() {
   return <Protected final><SyntheticMonitoring key={session?.token} repeat /></Protected>;
 }
 export function ContactScreen() {
-  return (
-    <Frame title="Hubungi perawat" step="F5 · PESAN DAN TELEPON">
-      <Card>
-        <Copy style={styles.sectionTitle}>Telepon perawat</Copy>
-        <Copy>
-          Nomor perawat dari pengaturan penelitian belum tersedia. Gunakan nomor yang diberikan saat
-          orientasi.
-        </Copy>
-        <Button title="Telepon perawat · belum tersedia" disabled />
-      </Card>
-      <Card>
-        <Copy style={styles.sectionTitle}>Pesan</Copy>
-        <Copy>
-          Belum tersedia layanan pesan. Tidak ada percakapan atau pesan yang dikirim dari layar ini.
-        </Copy>
-        <TextInput
-          accessibilityLabel="Tulis pesan, belum tersedia"
-          placeholder="Tulis pesan…"
-          editable={false}
-          multiline
-          style={styles.input}
-        />
-        <Button title="Kirim pesan · belum tersedia" disabled />
-      </Card>
-    </Frame>
-  );
+  const { session } = usePatient();
+  if (!session || !process.env.EXPO_PUBLIC_SYNTHETIC_UAT) {
+    return <Frame title="Hubungi perawat" step="BANTUAN">
+      <Copy>Gunakan kontak yang diberikan saat orientasi. Direktori UAT tersedia setelah masuk melalui APK sintetis.</Copy>
+    </Frame>;
+  }
+  return <Protected final><ContactDirectory key={session.token} /></Protected>;
+}
+
+export function NotificationScreen() {
+  const { session } = usePatient();
+  return <Protected final><NotificationInbox key={session?.token} /></Protected>;
 }
 export function HistoryScreen() {
   return <Protected final><AssessmentHistory /></Protected>;
@@ -336,36 +327,8 @@ export function EducationScreen() {
   return <Protected><EducationCatalog key={session?.token ?? 'signed-out'} /></Protected>;
 }
 export function EventScreen() {
-  return (
-    <Protected>
-      <Frame title="Lapor kejadian" step="F8 · BELUM TERSEDIA">
-        <Notice>
-          Formulir belum aktif. Tidak ada laporan yang disimpan atau dikirim. Untuk bantuan segera
-          gunakan tombol di bawah.
-        </Notice>
-        <Card>
-          <Copy style={styles.sectionTitle}>Apa yang terjadi?</Copy>
-          {['Saya ke IGD', 'Saya dirawat', 'Saya ditindak ulang'].map((title) => (
-            <Button key={title} title={title} secondary disabled />
-          ))}
-          {['Tanggal', 'Tempat', 'Alasan'].map((label) => (
-            <View key={label}>
-              <Copy style={styles.label}>{label}</Copy>
-              <TextInput
-                accessibilityLabel={`${label}, belum tersedia`}
-                editable={false}
-                style={styles.input}
-              />
-            </View>
-          ))}
-          <Button title="Kirim laporan · belum tersedia" disabled />
-          <Copy style={styles.muted}>
-            Laporan kelak perlu diverifikasi peneliti dari rekam medis.
-          </Copy>
-        </Card>
-      </Frame>
-    </Protected>
-  );
+  const { session } = usePatient();
+  return <Protected final><IncidentReports key={session?.token} /></Protected>;
 }
 export function FinalScreen() {
   const { session } = usePatient();

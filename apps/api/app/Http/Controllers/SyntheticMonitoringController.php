@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
 use App\Auth\SecurityAudit;
+use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Monitoring\RuleSet;
@@ -42,11 +43,15 @@ class SyntheticMonitoringController extends Controller
         $page = $query->orderByDesc('c.created_at')->orderByDesc('c.id')->paginate(25);
 
         $repeats = DB::table('synthetic_monitoring_repeats')->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id');
+        $escalations = SyntheticCommunication::enabled() ? DB::table('synthetic_escalations')
+            ->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id') : collect();
         $audit->record($request, 'synthetic_monitoring.viewed', 'AUTHORIZED', entityType: 'synthetic_monitoring');
 
         return response()->json(['synthetic_uat' => true, 'data' => $page->getCollection()->map(fn ($row) => [
             ...$this->projection($row), 'participant_code' => $row->code, 'step' => (int) $row->step,
             'state' => self::STATES[$row->step],
+            'escalated_at' => $this->stamp($escalations[$row->id]->created_at ?? null),
+            'escalation_reason' => $escalations[$row->id]->reason ?? null,
             'reassessment' => isset($repeats[$row->id]) ? $this->repeatReceipt($repeats[$row->id], $row->rule_version) : null, 'deadline_at' => $this->stamp($row->deadline_at),
             'sla_breached' => $row->deadline_at !== null && ($row->acknowledged_at ?? CarbonImmutable::now('UTC')->toDateTimeString()) > $row->deadline_at,
         ])->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()]]);
@@ -163,6 +168,33 @@ class SyntheticMonitoringController extends Controller
             });
 
         return response()->json(['synthetic_uat' => true, 'created' => $created]);
+    }
+
+    public function escalate(Request $request, SecurityAudit $audit): JsonResponse
+    {
+        $this->researcher();
+        abort_unless(SyntheticCommunication::enabled(), 404);
+        $now = CarbonImmutable::now('UTC')->toDateTimeString();
+        $count = 0;
+        DB::table('synthetic_monitoring_cases')->where('deadline_at', '<', $now)->select('id')->eachById(function ($case) use ($request, $audit, $now, &$count) {
+            $count += DB::transaction(function () use ($request, $case, $audit, $now) {
+                $this->lockResearcher($request);
+                $locked = DB::table('synthetic_monitoring_cases')->where('id', $case->id)->lockForUpdate()->first();
+                $ack = DB::table('synthetic_monitoring_events')->where('case_id', $case->id)->where('step', 1)->value('created_at');
+                if (($ack !== null && $ack <= $locked->deadline_at)
+                    || DB::table('synthetic_escalations')->where('case_id', $case->id)->exists()) {
+                    return 0;
+                }
+                $reason = $ack === null ? 'SLA_EXPIRED_WITHOUT_ACK' : 'SLA_EXPIRED_LATE_ACK';
+                DB::table('synthetic_escalations')->insert(['case_id' => $case->id,
+                    'actor_id' => $request->user()->getAuthIdentifier(), 'created_at' => $now, 'reason' => $reason]);
+                $audit->record($request, 'synthetic_monitoring.escalated', $reason, $case->id, 'synthetic_monitoring');
+
+                return 1;
+            }, 3);
+        });
+
+        return response()->json(['synthetic_uat' => true, 'created' => $count]);
     }
 
     private function lockResearcher(Request $request): void
