@@ -1,0 +1,13 @@
+.vas-trend { max-width: 38rem; }
+.vas-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; padding: .5rem; }
+.vas-scale { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 1.75rem; }
+.vas-plot { position: relative; aspect-ratio: 2; outline: 1px solid #c5d0de; }
+.vas-baseline { position: absolute; width: 100%; border-top: 2px dashed #526278; transform: translateY(-50%); }
+.vas-point { position: absolute; width: .5rem; height: .5rem; border-radius: 50%; transform: translate(-50%, -50%); background: #165895; }
+.vas-segment { position: absolute; height: 2px; transform-origin: left center; background: #165895; }
+.vas-ends { display: flex; justify-content: space-between; flex-wrap: wrap; padding-top: .5rem; }
+.vas-calendar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; }
+.vas-calendar .secondary { display: grid; justify-items: center; min-height: 2.75rem; padding: .125rem; }
+.vas-calendar [data-status="✓"] { background: #ddf2e6; }
+.vas-calendar [data-status="•"] { background: #fff2cf; }
+.vas-calendar [aria-pressed="true"] { outline: 2px solid #165895; }

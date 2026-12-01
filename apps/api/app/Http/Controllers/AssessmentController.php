@@ -14,6 +14,7 @@ use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -145,19 +146,24 @@ class AssessmentController extends Controller
     {
         $patient = $this->patient($request);
 
-        $filter = $request->validate(['submission_id' => ['sometimes', 'uuid']]);
+        $filter = $request->validate(['submission_id' => ['sometimes', 'uuid', 'prohibits:view'], 'view' => ['sometimes', 'in:trend,details']]);
         $query = DailyEntry::where('responden_id', $patient->responden_id);
         if (isset($filter['submission_id'])) {
             $query->whereKey(strtolower($filter['submission_id']));
         }
 
-        return $this->page($query);
+        if (($filter['view'] ?? null) === 'trend') {
+            return $this->trend($query, $patient->participant);
+        }
+
+        return $this->page($query, labels: ($filter['view'] ?? null) === 'details');
     }
 
     public function researcherHistory(Request $request, Participant $participant): mixed
     {
         Gate::authorize('viewFollowUps', $participant); // Existing staff-only monitoring denial, including blinded/IT scopes.
         $filters = $request->validate([
+            'view' => ['sometimes', 'in:trend', 'prohibits:from,to,type'],
             'from' => ['sometimes', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
             'type' => ['sometimes', 'in:HARIAN,ULANG'],
@@ -167,6 +173,9 @@ class AssessmentController extends Controller
         app(SecurityAudit::class)->record($request, 'privileged.access', 'AUTHORIZED', $participant->id);
 
         $query = DailyEntry::where('responden_id', $participant->id)->whereIn('responden_id', $ids);
+        if (($filters['view'] ?? null) === 'trend') {
+            return $this->trend($query, $participant);
+        }
         if ($filters['from'] !== null) {
             $query->where('tanggal_wib', '>=', $filters['from']);
         }
@@ -180,11 +189,32 @@ class AssessmentController extends Controller
         return $this->page($query, $filters);
     }
 
-    private function page($query, ?array $filters = null): mixed
+    private function trend($query, Participant $participant): mixed
+    {
+        $today = DailyCalendar::today();
+        $entries = $query->where('tipe', 'HARIAN')->whereNull('tanggal_tindakan')
+            ->whereBetween('hari_ke', [1, 30])->orderBy('hari_ke')->limit(30)
+            ->with(['symptoms', 'assessmentSetting'])->get();
+
+        return response()->json([
+            'data' => $entries->map(function (DailyEntry $entry) {
+                $record = $this->projection($entry, true);
+
+                return Arr::except($record, ['device_created_at', 'answers']) + [
+                    'answers' => array_map(fn (array $answer) => Arr::only($answer, ['question_label', 'answer_label']), $record['answers']),
+                ];
+            })->all(),
+            'meta' => ['calendar_policy' => DailyCalendar::DISCHARGE, 'date_wib' => $today,
+                'study_day' => DailyCalendar::day($participant->tanggal_pulang, $today),
+                'vas_baseline_mm' => $participant->vas_baseline_mm],
+        ]);
+    }
+
+    private function page($query, ?array $filters = null, bool $labels = false): mixed
     {
         $page = $query->with(['symptoms', 'assessmentSetting'])->orderByDesc('tanggal_wib')->orderByDesc('id')->paginate(25);
 
-        return response()->json(['data' => $page->getCollection()->map(fn ($entry) => $this->projection($entry, $filters !== null))->all(),
+        return response()->json(['data' => $page->getCollection()->map(fn ($entry) => $this->projection($entry, $labels || $filters !== null))->all(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), ...($filters !== null ? ['filters' => $filters] : [])]]);
     }
 

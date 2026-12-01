@@ -1722,13 +1722,24 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AssessmentHistory'
+                anyOf:
+                - $ref: '#/components/schemas/AssessmentHistory'
+                - $ref: '#/components/schemas/AssessmentTrend'
         '401': *id002
         '403': *id003
         '429': *id004
         '422':
           $ref: '#/components/responses/InvalidRequest'
       parameters:
+      - name: view
+        in: query
+        schema:
+          type: string
+          enum: [trend, details]
+        description: >
+          trend returns all confirmed discharge-based HARIAN entries on study days 1–30
+          and current WIB calendar context. It excludes repeat and procedure-based records.
+          details retains pagination and adds immutable historical labels. Omit view for legacy receipts.
       - in: query
         name: page
         schema:
@@ -1801,7 +1812,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AssessmentHistory'
+                anyOf:
+                - $ref: '#/components/schemas/AssessmentHistory'
+                - $ref: '#/components/schemas/AssessmentTrend'
         '422':
           description: Invalid date range or record type. Authorization is checked first.
         '404':
@@ -1810,6 +1823,15 @@ paths:
         '403': *id003
         '429': *id004
       parameters:
+      - name: view
+        in: query
+        schema:
+          type: string
+          enum: [trend]
+        description: >
+          trend returns all confirmed discharge-based HARIAN entries on study days 1–30
+          and current WIB calendar context. It excludes repeat and procedure-based records.
+          Cannot be combined with from, to, or type.
       - in: path
         name: participant
         required: true
@@ -3463,6 +3485,42 @@ components:
           $ref: '#/components/schemas/DailyAssessment'
         replayed:
           type: boolean
+    AssessmentTrend:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [id, date_wib, study_day, calendar_policy, vas_mm, type, filled_by, received_at, version, answers]
+            properties:
+              id: {type: string, format: uuid}
+              date_wib: {type: string, format: date}
+              study_day: {type: integer, minimum: 1, maximum: 30}
+              calendar_policy: {const: discharge_v1}
+              vas_mm: {type: integer, minimum: 0, maximum: 100}
+              type: {const: HARIAN}
+              filled_by: {type: string}
+              received_at: {type: string, format: date-time}
+              version: {type: [string, 'null']}
+              answers:
+                type: array
+                items:
+                  type: object
+                  required: [question_label, answer_label]
+                  properties:
+                    question_label: {type: [string, 'null']}
+                    answer_label: {type: [string, 'null']}
+        meta:
+          type: object
+          required: [calendar_policy, date_wib, study_day, vas_baseline_mm]
+          properties:
+            calendar_policy: {const: discharge_v1}
+            date_wib: {type: string, format: date}
+            study_day: {type: [integer, 'null']}
+            vas_baseline_mm: {type: [integer, 'null'], minimum: 0, maximum: 100}
     AssessmentHistory:
       type: object
       additionalProperties: false

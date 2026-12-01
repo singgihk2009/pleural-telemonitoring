@@ -1,6 +1,7 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
-import { DailyAssessment, AssessmentHistory } from './src/patient/DailyAssessment';
+import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
+import { DailyAssessment } from './src/patient/DailyAssessment';
+import { AssessmentHistory } from './src/patient/AssessmentHistory';
 import { PatientContext, type Context } from './src/patient/context';
 import { ApiError } from './src/patient/api';
 import type { AssessmentStatus, Submission } from './src/patient/assessment';
@@ -126,12 +127,40 @@ test('background hides a pending form and foreground preserves the same operatio
   spy.mockRestore();
 });
 
-test('history is patient scoped, paginated and contains only saved observations', async () => {
-  api.mockResolvedValue({ data: [receipt], meta: { last_page: 2 } });
+test('history plots one server point and preserves patient-friendly paginated details', async () => {
+  const entry = { ...receipt, answers: [{ code: 'HIDDEN_CODE', value: 'HIDDEN_VALUE', option_id: 1,
+    question_label: 'Pertanyaan versi historis', answer_label: 'Jawaban historis' }] };
+  api.mockImplementation(async (path: string) => path.includes('view=trend')
+    ? { data: [entry], meta: { calendar_policy: 'discharge_v1', date_wib: '2026-11-08', study_day: 2, vas_baseline_mm: 0 } }
+    : { data: [{ ...entry, id: 'REPEAT', type: 'ULANG', answers: [{ ...entry.answers[0], question_label: null, answer_label: null }] }], meta: { last_page: 2 } });
   await render(<PatientContext.Provider value={context()}><AssessmentHistory /></PatientContext.Provider>);
-  await screen.findByText('VAS 0 mm · PASIEN'); expect(api).toHaveBeenCalledWith('/patient/assessments?page=1');
+  await screen.findByText('Baseline: 0 mm');
+  await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width: 250 } } });
+  expect(screen.getAllByTestId('history-vas-point')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Hari 1, Tersimpan di server, VAS 0 mm' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hari 2, Hari ini belum diisi' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Hari 30, Mendatang' })).toBeDisabled();
+  expect(screen.getByText('Pertanyaan versi historis: Jawaban historis')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Lihat semua catatan tersimpan' }));
+  await screen.findByText('Label pertanyaan tidak tersedia: Label jawaban tidak tersedia');
+  expect(screen.getByText('VAS ulang')).toBeTruthy();
+  expect(screen.queryByText(/HIDDEN_CODE|HIDDEN_VALUE/)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Halaman berikutnya' }));
-  await waitFor(() => expect(api).toHaveBeenCalledWith('/patient/assessments?page=2'));
+  await waitFor(() => expect(api).toHaveBeenCalledWith('/patient/assessments?view=details&page=2'));
+});
+
+test('history renders all 30 points and opens the selected confirmed day', async () => {
+  api.mockResolvedValue({
+    data: Array.from({ length: 30 }, (_, i) => ({ ...receipt, id: String(i), study_day: i + 1, vas_mm: i })),
+    meta: { calendar_policy: 'discharge_v1', date_wib: '2026-12-06', study_day: 30, vas_baseline_mm: 100 },
+  });
+  await render(<PatientContext.Provider value={context()}><AssessmentHistory /></PatientContext.Provider>);
+  await screen.findByText('Baseline: 100 mm');
+  await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width: 250 } } });
+  expect(screen.getAllByTestId('history-vas-point')).toHaveLength(30);
+  expect(screen.getByText('VAS 29 mm · Pasien')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Hari 1, Tersimpan di server, VAS 0 mm' }));
+  expect(screen.getByText('VAS 0 mm · Pasien')).toBeTruthy();
 });
 
 test('published API-shaped instrument uses generated safe option IDs, separate unselected VAS and exact version in submission',async()=>{
@@ -199,4 +228,37 @@ test.each([
   }));
   await mounted.unmount();
   listener.mockRestore();
+});
+
+test.each([180, 360])('VAS strokes meet point centers at plot width %i including 0, 50 and 100', async width => {
+  const data = [[1, 0], [2, 100], [3, 50], [5, 100]].map(([study_day, vas_mm]) => ({
+    ...receipt, id: String(study_day), study_day, vas_mm,
+  }));
+  api.mockResolvedValue({
+    data,
+    meta: { calendar_policy: 'discharge_v1', date_wib: '2026-11-12', study_day: 6, vas_baseline_mm: 50 },
+  });
+  await render(<PatientContext.Provider value={context()}><AssessmentHistory /></PatientContext.Provider>);
+  await screen.findByText('Baseline: 50 mm');
+  await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width } } });
+  const flatten = StyleSheet.flatten;
+  const points = screen.getAllByTestId('history-vas-point').map(node => flatten(node.props.style));
+  const segments = screen.getAllByTestId('history-vas-segment').map(node => flatten(node.props.style));
+  expect(screen.getAllByTestId('history-calendar-row')).toHaveLength(5);
+  expect(screen.getAllByRole('button', { name: /^Hari \d+, / })).toHaveLength(30);
+  expect(points.map(point => point.top + point.height / 2)).toEqual([132, 0, 66, 0]);
+  const baseline = flatten(screen.getByTestId('history-baseline').props.style);
+  expect(baseline.top + baseline.borderTopWidth / 2).toBe(66);
+  expect(segments).toHaveLength(2);
+  segments.forEach((line, index) => {
+    const angle = Number.parseFloat(line.transform[0].rotate);
+    const centerX = line.left + line.width / 2;
+    const centerY = line.top + line.height / 2;
+    const halfX = Math.cos(angle) * line.width / 2;
+    const halfY = Math.sin(angle) * line.width / 2;
+    expect(centerX - halfX).toBeCloseTo(points[index].left + points[index].width / 2);
+    expect(centerY - halfY).toBeCloseTo(points[index].top + points[index].height / 2);
+    expect(centerX + halfX).toBeCloseTo(points[index + 1].left + points[index + 1].width / 2);
+    expect(centerY + halfY).toBeCloseTo(points[index + 1].top + points[index + 1].height / 2);
+  });
 });
