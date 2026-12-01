@@ -19,6 +19,23 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "synthetic-uat": {
+      "distribution": "internal",
+      "developmentClient": false,
+      "environment": "preview",
+      "node": "24.19.0",
+      "pnpm": "10.28.2",
+      "corepack": false,
+      "credentialsSource": "remote",
+      "env": {
+        "APP_VARIANT": "synthetic-uat",
+        "EXPO_PUBLIC_SYNTHETIC_UAT": "remote",
+        "EXPO_PUBLIC_API_BASE_URL": "https://uat-telenapas.sintaraniapp.net/api/v1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }

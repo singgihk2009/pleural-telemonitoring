@@ -101,6 +101,10 @@ class HealthItuesTest extends TestCase
             $this->markTestSkipped('Requires a disposable MySQL test schema.');
         }
 
+        $connection = DB::connection();
+        $originalName = $connection->getDatabaseName();
+        $originalEnv = app()->environment();
+        $originalFlag = config('assessment.synthetic_uat');
         DB::beginTransaction();
         try {
             config(['health_itues.collection_enabled' => true]);
@@ -115,7 +119,13 @@ class HealthItuesTest extends TestCase
                 ->assertJsonPath('data.study_day', 29)->assertJsonPath('data.can_submit', false);
             $this->postJson($write, $body, $this->headers($patient))->assertConflict();
             $this->travelTo(CarbonImmutable::parse('2026-12-01 17:00:00 UTC'));
-            config(['health_itues.collection_enabled' => false]);
+            $this->getJson($status, $this->headers($patient))->assertOk()->assertJsonPath('data.reason', 'collection_disabled');
+            $this->postJson($write, $body, $this->headers($patient))->assertConflict();
+            $this->getJson('/api/v1/synthetic-uat/profile')->assertNotFound();
+
+            app()->instance('env', 'uat');
+            $connection->setDatabaseName('telenapas_synthetic_uat_test');
+            config(['assessment.synthetic_uat' => true, 'health_itues.collection_enabled' => false]);
             $this->getJson($status, $this->headers($patient))->assertOk()->assertJsonPath('data.reason', 'collection_disabled');
             config(['health_itues.collection_enabled' => true]);
             $instrument = $this->getJson($status, $this->headers($patient))->assertOk()
@@ -161,23 +171,10 @@ class HealthItuesTest extends TestCase
 
             $late = PatientCredential::factory()->for(Participant::factory()->state(['tanggal_pulang' => '2026-11-01']), 'participant')->create();
             $this->getJson($status, $this->headers($late))->assertOk()
-                ->assertJsonPath('data.study_day', 31)->assertJsonPath('data.reason', 'closure_pending');
+                ->assertJsonPath('data.study_day', 31)->assertJsonPath('data.can_submit', true);
+            $connection->setDatabaseName($originalName);
+            $this->getJson($status, $this->headers($late))->assertOk()->assertJsonPath('data.reason', 'collection_disabled');
             $this->postJson($write, array_replace($body, ['submission_id' => Str::uuid()->toString()]), $this->headers($late))->assertConflict();
-            $connection = DB::connection();
-            $originalName = $connection->getDatabaseName();
-            $originalEnv = app()->environment();
-            $originalFlag = config('assessment.synthetic_uat');
-            try {
-                app()->instance('env', 'uat');
-                config(['assessment.synthetic_uat' => true]);
-                $connection->setDatabaseName('telenapas_synthetic_uat_test');
-                $this->getJson($status, $this->headers($late))->assertOk()
-                    ->assertJsonPath('data.study_day', 31)->assertJsonPath('data.can_submit', true);
-            } finally {
-                $connection->setDatabaseName($originalName);
-                app()->instance('env', $originalEnv);
-                config(['assessment.synthetic_uat' => $originalFlag]);
-            }
             $control = Participant::factory()->control()->create();
             try {
                 PatientCredential::factory()->for($control, 'participant')->create();
@@ -193,6 +190,9 @@ class HealthItuesTest extends TestCase
             }
             $this->assertDatabaseCount('health_itues_responses', 3);
         } finally {
+            $connection->setDatabaseName($originalName);
+            app()->instance('env', $originalEnv);
+            config(['assessment.synthetic_uat' => $originalFlag]);
             $this->travelBack();
             DB::rollBack();
         }

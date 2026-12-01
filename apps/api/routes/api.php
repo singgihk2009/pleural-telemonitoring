@@ -1,5 +1,6 @@
 <?php
 
+use App\Assessment\SyntheticUatPublication;
 use App\Http\Controllers\AccessGrantController;
 use App\Http\Controllers\AssessmentController;
 use App\Http\Controllers\AuthController;
@@ -21,6 +22,14 @@ Route::get('/health', function () {
     }
 
     return response()->json(['status' => 'ok', 'database' => 'connected']);
+});
+
+Route::get('/synthetic-uat/profile', function () {
+    abort_unless(SyntheticUatPublication::isIsolated()
+        && DB::selectOne('SELECT DATABASE() AS name')->name === 'telenapas_synthetic_uat_test', 404);
+
+    return response()->json(['profile' => 'TELENAPAS_SYNTHETIC_UAT', 'health_itues' => config('health_itues.collection_enabled') === true])
+        ->header('Cache-Control', 'no-store');
 });
 
 Route::post('/auth/staff/login', [AuthController::class, 'staffLogin'])->middleware('throttle:staff-login')->name('auth.staff.login');

@@ -2,6 +2,7 @@
 export function apiBase(): string {
   const base = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
   const url = base.replace(/\/$/, '');
+  if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT === 'local' && url === 'http://127.0.0.1:18026/api/v1') return url;
   if (
     !/^https:\/\/[^\s]+\/api\/v1$/.test(url) &&
     !(__DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?\/api\/v1$/.test(url))

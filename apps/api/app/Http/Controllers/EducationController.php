@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Education\EducationCatalog;
 use App\Models\Participant;
@@ -97,6 +98,7 @@ class EducationController extends Controller
         $data['description'] ??= '';
         $this->catalog->validateLinks($data['references']);
         $code ??= $data['code'];
+        abort_if(str_starts_with(strtoupper($code), 'SYN-UAT-') && ! SyntheticUatPublication::isIsolated(), 403);
 
         return DB::transaction(function () use ($request, $audit, $code, $data, $creating) {
             if ($creating) {
@@ -124,6 +126,7 @@ class EducationController extends Controller
     private function transition(Request $request, SecurityAudit $audit, string $code, string $status): JsonResponse
     {
         Gate::authorize('create', Participant::class);
+        abort_if(str_starts_with(strtoupper($code), 'SYN-UAT-') && ! SyntheticUatPublication::isIsolated(), 403);
         $publishing = $status === 'PUBLISHED';
         $data = $request->validate([
             'expected_version' => ['required', 'integer', 'min:1'],

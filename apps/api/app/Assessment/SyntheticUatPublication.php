@@ -10,6 +10,14 @@ final class SyntheticUatPublication
 
     private const REFERENCE = 'SYNTHETIC-UAT-TECHNICAL-ONLY';
 
+    public static function isIsolated(): bool
+    {
+        return app()->environment('uat')
+            && config('assessment.synthetic_uat') === true
+            && DB::connection()->getDriverName() === 'mysql'
+            && DB::connection()->getDatabaseName() === 'telenapas_synthetic_uat_test';
+    }
+
     public static function allows(string $version, ?string $reference, array $questionCodes): bool
     {
         $uatVersion = str_starts_with($version, self::PREFIX.'-');
@@ -19,9 +27,7 @@ final class SyntheticUatPublication
         ));
 
         if (app()->environment('uat')) {
-            return config('assessment.synthetic_uat') === true
-                && DB::connection()->getDriverName() === 'mysql'
-                && DB::connection()->getDatabaseName() === 'telenapas_synthetic_uat_test'
+            return self::isIsolated()
                 && $uatVersion && $uatReference && $uatQuestionCount > 0 && $uatQuestionCount === count($questionCodes);
         }
 

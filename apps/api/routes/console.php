@@ -1,5 +1,6 @@
 <?php
 
+use App\Assessment\SyntheticUatPublication;
 use App\Auth\ResearchRoleCode;
 use App\Education\EducationCatalog;
 use App\Models\AuditLog;
@@ -54,3 +55,41 @@ Artisan::command('telenapas:import-education-drafts', function (EducationCatalog
     }, 3);
     $this->info('Missing topics imported as drafts. Existing topics preserved.');
 })->purpose('Import the supplied education references as drafts in development or isolated UAT');
+
+Artisan::command('telenapas:provision-synthetic-researcher', function () {
+    if (! SyntheticUatPublication::isIsolated()
+        || DB::selectOne('SELECT DATABASE() AS name')->name !== 'telenapas_synthetic_uat_test') {
+        $this->error('Use the isolated synthetic UAT database.');
+
+        return 1;
+    }
+    $password = rtrim(stream_get_contents(STDIN), "\r\n");
+    if (strlen($password) < 16 || strlen($password) > 72) {
+        $this->error('Supply a private 16–72 byte password on standard input.');
+
+        return 1;
+    }
+
+    $email = 'synthetic-uat-researcher@example.invalid';
+    $ready = DB::transaction(function () use ($email, $password) {
+        $staff = StaffUser::where('email', $email)->lockForUpdate()->first();
+        if ($staff) {
+            return $staff->status === 'AKTIF'
+                && $staff->roleCodes() === ['PENELITI_UTAMA'] && Hash::check($password, $staff->password_hash);
+        }
+        $staff = StaffUser::create(['email' => $email, 'nama' => 'SYNTHETIC UAT RESEARCHER',
+            'password_hash' => $password, 'status' => 'AKTIF']);
+        $staff->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
+        AuditLog::create(['actor_id' => null, 'aksi' => 'staff.provisioned', 'entity_type' => 'staff',
+            'entity_id' => (string) $staff->id, 'terjadi_pada' => now(),
+            'metadata_redacted' => ['outcome_code' => 'SYNTHETIC_UAT_CONSOLE']]);
+
+        return true;
+    }, 3);
+    if (! $ready) {
+        $this->error('Existing synthetic researcher differs from supplied configuration. No changes made.');
+
+        return 1;
+    }
+    $this->info('Synthetic researcher ready.');
+})->purpose('Provision the fixed synthetic researcher using a password from standard input');

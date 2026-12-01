@@ -178,7 +178,8 @@ test('day 31 closes daily navigation and leaves final form available', async () 
   expect(screen.queryByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Buka formulir akhir' }));
   expect(await screen.findByText('Health-ITUES')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Kirim penilaian · belum tersedia' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
 });
 
 test('synthetic preview shows assigned statements without enabling answers or a study-day rule', async () => {
@@ -196,7 +197,8 @@ test('synthetic preview shows assigned statements without enabling answers or a 
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Buka formulir akhir' }));
   expect(await screen.findByText('S01 · Pernyataan uji sintetis.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Kirim penilaian · belum tersedia' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
 });
 
 test('secure storage failure revokes the issued token and keeps login closed', async () => {

@@ -153,6 +153,11 @@ export function PatientProvider({ children }: PropsWithChildren) {
     let issued: Session | null = null;
     let committed = false;
     try {
+      if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !__DEV__) {
+        const profile = await request<{ profile: string }>('/synthetic-uat/profile');
+        if (run !== generation.current) return;
+        if (profile.profile !== 'TELENAPAS_SYNTHETIC_UAT') throw new Error('Unexpected synthetic UAT server');
+      }
       const response = await request<{
         access_token: string;
         expires_at: string;
