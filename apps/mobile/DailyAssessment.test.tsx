@@ -150,3 +150,53 @@ test('published API-shaped instrument uses generated safe option IDs, separate u
   expect(api.mock.calls.find(call=>call[0]==='/patient/assessments')?.[1]).toMatchObject({version:'SYNTHETIC_PUBLISHED_V1',vas_mm:0,answers:[{code:'SYNTHETIC_PUBLISHED',option_id:generated}]})
   await mounted.unmount();listener.mockRestore()
 })
+
+test.each([
+  { author: 'Pasien', filledBy: 'PASIEN', q04Answer: 'Tidak', optionId: 7 },
+  { author: 'Keluarga', filledBy: 'KELUARGA', q04Answer: 'Ya', optionId: 8 },
+  { author: 'Pasien', filledBy: 'PASIEN', q04Answer: null, optionId: null },
+])('all optional items stay visible and Q04 is $q04Answer for $author', async ({ author, filledBy, q04Answer, optionId }) => {
+  const listener = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+  const optional: AssessmentStatus = {
+    ...status,
+    questionnaire: {
+      version: 'SYNTHETIC_OPTIONAL_V1',
+      questions: Array.from({ length: 8 }, (_, index) => ({
+        code: `Q0${index + 1}`, label: `Item sintetis ${index + 1}`, required: false,
+        options: [{ id: index * 2 + 1, label: 'Tidak' }, { id: index * 2 + 2, label: 'Ya' }],
+      })),
+    },
+  };
+  api.mockImplementation(async (path: string, body: Submission) => path.endsWith('/status')
+    ? { data: optional } : { data: { ...submitted(body), filled_by: body.filled_by, version: body.version }, replayed: false });
+  const mounted = await mount();
+  await screen.findByText('— — mm');
+  await fireEvent(screen.getByRole('adjustable'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
+  expect(screen.getAllByText(/\(opsional\)$/)).toHaveLength(8);
+  expect(screen.getByText('Item sintetis 4 (opsional)')).toBeTruthy();
+  expect(screen.getByText('Item sintetis 7 (opsional)')).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('button', { name: author }));
+  expect(screen.getAllByText(/\(opsional\)$/)).toHaveLength(8);
+  expect(screen.getByText('Item sintetis 4 (opsional)')).toBeTruthy();
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Tidak' })[6]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Kosongkan jawaban' }));
+  if (q04Answer) {
+    await fireEvent.press(screen.getAllByRole('button', { name: q04Answer })[3]);
+  } else {
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Tidak' })[3]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Kosongkan jawaban' }));
+  }
+  await fireEvent.press(screen.getByRole('button', { name: 'Periksa isian' }));
+  expect(screen.getByText(`Item sintetis 4: ${q04Answer ?? 'Tidak diisi'}`)).toBeTruthy();
+  expect(screen.getByText('Item sintetis 7: Tidak diisi')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Kirim isian' }));
+  await screen.findByText('Isian berhasil tersimpan');
+  expect(api).toHaveBeenLastCalledWith('/patient/assessments', expect.objectContaining({
+    filled_by: filledBy,
+    answers: optionId === null ? [] : [{ code: 'Q04', option_id: optionId }],
+  }));
+  await mounted.unmount();
+  listener.mockRestore();
+});

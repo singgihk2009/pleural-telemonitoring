@@ -22,7 +22,7 @@ H §1 adalah sumber substansi HITU-01. Bandingkan referensi wording dengan [kata
 | H §1 dan HITU-02, target dan tampilan | Responden adalah pasien. Tampilkan seluruh 20 item dalam urutan dan wording v1.0, termasuk placeholder literal. Semua item opsional dan dapat dilewati. |
 | HITU-02, jawaban mentah | Nilai yang dijawab adalah integer 1–5. Label persis tercantum di bawah. Tiada opsi terpilih secara default. Isian yang dilewati tetap null/unanswered. Kontrak simpan/ekspor harus menjaga missing, tanpa mengubahnya menjadi 0, 3 atau respons negatif implisit. |
 | H §2 dan HITU-02, scoring | Sumber final scoring dan mapping item belum tersedia. Total dan subskala tidak dihitung sebelum keduanya diterima dari peneliti. |
-| HITU-02, jadwal dan koreksi | Status pasien masih review-only. Jendela buka/tutup, aturan koreksi dan ketergantungan terhadap isian harian belum diputuskan. |
+| HITU-02, jadwal dan koreksi | Status pasien masih review-only. Klarifikasi peneliti yang diteruskan developer untuk PR #24 menetapkan pembukaan mulai Hari 30 setelah tanggal pulang. Tanggal tutup, aturan koreksi dan ketergantungan terhadap isian harian belum diputuskan. |
 | G PR #18, versi dan ekspor | Katalog 1.0, migrasi penyimpanan, endpoint status/review dan dashboard tersedia. Submit dan ekspor jawaban penelitian belum menjadi kontrak aktif. Pengelola data/IT sahkan audit, pseudonimisasi dan versi item pada ekspor sintetis. Dataset usability dipisahkan dari outcome klinis. |
 
 
@@ -33,3 +33,15 @@ H §1 adalah sumber substansi HITU-01. Bandingkan referensi wording dengan [kata
 | 3 | Netral |
 | 4 | Setuju |
 | 5 | Sangat setuju |
+
+### Referensi interpretasi peneliti
+
+Klarifikasi PR #24 memberikan band interpretasi berikut sebagai referensi. Implementasi scoring tetap di luar cakupan. Metode agregasi, reverse scoring, minimum jawaban valid, pembulatan dan perlakuan missing dalam skor masih memerlukan sumber dan keputusan.
+
+| Rentang | Interpretasi |
+| --- | --- |
+| 1.00–1.80 | Very Poor |
+| 1.81–2.60 | Poor |
+| 2.61–3.40 | Moderate |
+| 3.41–4.20 | Good |
+| 4.21–5.00 | Excellent |

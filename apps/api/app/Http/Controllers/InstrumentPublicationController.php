@@ -68,6 +68,9 @@ class InstrumentPublicationController extends Controller
                 throw ValidationException::withMessages(['questions' => ['Use boolean required flags and distinct option values per question.']]);
             }
         }
+        if (str_starts_with(strtoupper($data['version']), 'DO-NOT-PUBLISH-')) {
+            throw ValidationException::withMessages(['version' => ['This version is reserved for review.']]);
+        }
         if (! SyntheticUatPublication::allows($data['version'], $data['approval_reference'], array_column($data['questions'], 'code'))) {
             throw ValidationException::withMessages(['version' => ['Publication is unavailable for this instrument in the current environment.']]);
         }
