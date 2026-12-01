@@ -64,7 +64,7 @@ test('protected deep links go to login; help remains accessible', async () => {
 test('release UAT rejects a non-synthetic server before credentials are sent', async () => {
   process.env.EXPO_PUBLIC_SYNTHETIC_UAT = 'release';
   try {
-    mockFetch.mockResolvedValueOnce(reply({ profile: 'OTHER', health_itues: true }));
+    mockFetch.mockResolvedValueOnce(reply({ profile: 'TELENAPAS_RESEARCH_PILOT' }));
     await renderRouter(routes, { initialUrl: '/' });
     await screen.findByText('Selamat datang');
     await enter('SYN-UAT-REPORT');

@@ -1,13 +1,13 @@
 # PR-31 — Kesiapan pilot TeleNapas
 
-Basis main `3919d94` mencakup PR #01–30. Pilot menggunakan API dan dashboard yang sama dengan runtime terpisah, `APP_ENV=research` dan MySQL `telenapas_research`. API memerlukan flag persetujuan eksplisit, key aplikasi, debug mati dan seluruh flag simulasi mati. Profil Android `research-pilot` memeriksa mode sebelum mengirim PIN atau memulihkan token. Request APK menyertakan penanda mode yang ditolak oleh runtime yang berbeda. SecureStore sesi dan kunci antrean dipisahkan dari UAT walaupun package tetap sama. APK dengan package sama harus memiliki signer yang sama untuk upgrade dan hanya satu build dapat terpasang pada satu perangkat.
+Durasi pilot yang direncanakan adalah 30 hari, dengan Harian pada Hari 1–30 WIB setelah tanggal pulang. Basis main `3919d94` mencakup PR #01–30. Pilot menggunakan API dan dashboard yang sama dengan runtime terpisah, `APP_ENV=research` dan MySQL `telenapas_research`. API memerlukan flag persetujuan eksplisit, key aplikasi, debug mati dan seluruh flag simulasi mati. Profil Android `research-pilot` memeriksa mode sebelum mengirim PIN atau memulihkan token. Request APK menyertakan penanda mode yang ditolak oleh runtime yang berbeda. SecureStore sesi dan kunci antrean dipisahkan dari UAT walaupun package tetap sama. APK dengan package sama harus memiliki signer yang sama untuk upgrade dan hanya satu build dapat terpasang pada satu perangkat.
 
 ## Matriks fitur
 
 | Fitur | Status pilot | Bukti atau blocker |
 | --- | --- | --- |
 | Auth staf, RBAC, PIN, rate limit, rekonsiliasi token | Tersedia setelah gate | Gunakan peran dan penugasan existing. Kontrol tanpa PIN pasien. Uji dengan akun peneliti dan perawat yang ditugaskan serta perawat lain sebelum enrolment. |
-| Enrolment intervensi/kontrol dan penguncian histori | Tersedia setelah gate | UAT mensyaratkan penanda sintetis dan menolak field kontak. Pilot menolak kode/consent sintetis. Gunakan kode pseudonim; pisahkan pemetaan identitas sesuai tata kelola institusi. |
+| Enrolment intervensi/kontrol dan penguncian histori | Tersedia setelah gate | UAT mensyaratkan penanda sintetis. Kontak kosong atau seluruhnya null diterima. Nilai kontak yang terisi ditolak saat membuat atau mengubah peserta. Pilot menolak kode/consent sintetis. Gunakan kode pseudonim; pisahkan pemetaan identitas sesuai tata kelola institusi. |
 | Penugasan perawat | Kebijakan akses tersedia | UI penugasan lengkap belum tersedia. Pengelola data perlu prosedur penugasan terotorisasi yang diuji, tanpa memberi hak peneliti ke perawat. |
 | Kalender, VAS baseline/pengisian, riwayat, antrean offline | Implementasi tersedia, publikasi diperlukan | Day 0 saat pulang, Day 1–30 WIB. Gunakan instrumen penelitian yang disahkan dan publikasi eksplisit oleh peneliti. Uji app fisik untuk receipt persis, restart, reconnect, UUID, pergantian hari dan karantina. |
 | Edukasi | Tersedia setelah review | Publikasikan hanya materi dan tautan yang dibenarkan. Uji daftar, detail dan browser. |
@@ -33,3 +33,11 @@ Keputusan rilis saat ini **NO-GO untuk enrolment aktual**. Verifikasi dokumen, p
 - OpenAPI, lint, typecheck, build dashboard standar/pilot serta ekspor JavaScript Android dengan profil pilot lulus.
 - Smoke HTTP pada MySQL disposable khusus pilot lulus untuk profil, penolakan penanda sintetis, enrolment fixture fiktif, penerbitan PIN, Hari 1, hak peneliti/perawat/pasien, ekspor baseline dan header Harian, serta penolakan endpoint simulasi. Publikasi klinis tidak dijalankan.
 - VM penelitian, APK native bertanda tangan, Android fisik dan pengantaran pengingat belum diuji. Tidak ada enrollment peserta aktual atau deployment.
+
+### Verifikasi ulang setelah review PR #31
+
+- Laravel pada MySQL disposable 271 lulus dan 4 tes opt-in dilewati. Regresi enrolment mencakup create dan update dengan kontak null, objek kosong, objek seluruhnya null, serta setiap field berisi nilai. Jalur kontak terenkripsi di luar UAT tetap lulus.
+- Android Jest 203 dan dashboard Vitest 95 lulus. Tes navigasi terfokus memverifikasi penolakan kedua arah sebelum PIN dikirim. API UAT lokal mengembalikan profil sintetis dan 503 untuk mode pilot. Bukti respons API pilot dari rehearsal sebelumnya tercatat di atas.
+- OpenAPI, lint, typecheck, build dashboard standar/pilot dan ekspor JavaScript APK lulus. Expo config memverifikasi nama TeleNapas Penelitian, package `id.telenapas.patient.uat`, proyek EAS existing dan profile `research-pilot` dengan HTTPS yang ditetapkan.
+- Pemeriksaan lokal terhadap file pilihan algoritme arsip Git EAS dan snapshot Git tidak menemukan file env privat, akun, keystore atau pola kredensial yang diuji. EAS `build:inspect` yang terautentikasi membutuhkan akun Expo. Belum ada build, verifikasi signer atau pengujian fisik.
+- Verifikasi pilot live memerlukan bukti `@@server_uuid` berbeda serta pemeriksaan privat atas DB grants, APP_KEY, storage, backup dan restore menurut runbook. Status VM UAT yang dilaporkan operator tidak membuktikan isolasi instance pilot.

@@ -170,8 +170,9 @@ class EnrollmentController extends Controller
         $consent = $data['versi_consent'] ?? $participant?->versi_consent;
         $syntheticCode = str_starts_with(strtoupper($code), 'SYN-UAT-');
         $syntheticConsent = str_starts_with(strtoupper($consent), 'SYNTHETIC-UAT');
+        $hasContactValues = array_any($data['contact'] ?? [], fn ($value) => $value !== null);
         if (app()->environment('uat') && (! SyntheticUatPublication::isIsolated()
-            || ! str_starts_with($code, 'SYN-UAT-') || $consent !== 'SYNTHETIC-UAT' || ! empty($data['contact']))) {
+            || ! str_starts_with($code, 'SYN-UAT-') || $consent !== 'SYNTHETIC-UAT' || $hasContactValues)) {
             throw ValidationException::withMessages(['kode' => ['UAT hanya menerima peserta sintetis tanpa data kontak.']]);
         }
         if (ResearchPilot::configured() && ($syntheticCode || $syntheticConsent)) {
