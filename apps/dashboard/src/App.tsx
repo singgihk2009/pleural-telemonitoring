@@ -1,3 +1,4 @@
+import { SyntheticIncidents } from './SyntheticIncidents'
 import { SyntheticMonitoring } from './SyntheticMonitoring'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -159,6 +160,7 @@ function Workspace({
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [editor, setEditor] = useState<{ id: string | null } | null>(null)
+  const [incidentsOpen, setIncidentsOpen] = useState(false)
   const [monitoringOpen, setMonitoringOpen] = useState(false)
   const [healthItuesOpen, setHealthItuesOpen] = useState(false)
   const [educationOpen, setEducationOpen] = useState(false)
@@ -314,6 +316,11 @@ function Workspace({
               <button type="button" className="secondary" aria-expanded={monitoringOpen}
                 onClick={() => setMonitoringOpen(open => !open)}>Monitoring simulasi UAT</button>
               {monitoringOpen && <SyntheticMonitoring key={session.token} session={session} onExpired={onExpired} />}
+            </>}
+            {import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <>
+              <button type="button" className="secondary" aria-expanded={incidentsOpen}
+                onClick={() => setIncidentsOpen(open => !open)}>Laporan kejadian UAT</button>
+              {incidentsOpen && <SyntheticIncidents key={session.token} session={session} onExpired={onExpired} />}
             </>}
             <section className="page-heading">
               <div>

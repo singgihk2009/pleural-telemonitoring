@@ -10,6 +10,7 @@ use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\HealthItuesController;
 use App\Http\Controllers\InstrumentPublicationController;
 use App\Http\Controllers\ParticipantController;
+use App\Http\Controllers\SyntheticCommunicationController;
 use App\Http\Controllers\SyntheticMonitoringController;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,13 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         Route::get('/participants/{participant}/assessments', [AssessmentController::class, 'researcherHistory']);
     });
     Route::middleware('throttle:assessment')->group(function () {
+        Route::get('/patient/synthetic-communication/contacts', [SyntheticCommunicationController::class, 'contacts']);
+        Route::post('/patient/synthetic-communication/inbox', [SyntheticCommunicationController::class, 'inbox']);
+        Route::post('/patient/synthetic-communication/inbox/{id}/read', [SyntheticCommunicationController::class, 'read'])->where('id', '[a-f0-9]{64}');
+        Route::get('/patient/synthetic-communication/incidents', [SyntheticCommunicationController::class, 'history']);
+        Route::post('/patient/synthetic-communication/incidents', [SyntheticCommunicationController::class, 'report']);
+        Route::get('/research/synthetic-communication/incidents', [SyntheticCommunicationController::class, 'researcher']);
+        Route::post('/research/synthetic-monitoring/escalations', [SyntheticMonitoringController::class, 'escalate']);
         Route::get('/patient/synthetic-monitoring', [SyntheticMonitoringController::class, 'patient']);
         Route::post('/patient/synthetic-monitoring/{case}/repeat', [SyntheticMonitoringController::class, 'repeat'])->whereUuid('case');
         Route::get('/research/synthetic-monitoring', [SyntheticMonitoringController::class, 'dashboard']);
