@@ -1,3 +1,4 @@
+import { HealthItues } from './HealthItues';
 import { EducationCatalog } from './EducationCatalog';
 import { useOfflineQueue } from './offline/context';
 import { DailyAssessment, AssessmentHistory } from './DailyAssessment';
@@ -393,40 +394,9 @@ export function EventScreen() {
 }
 export function FinalScreen() {
   const { session } = usePatient();
-  return <Protected final><HealthItuesStatus key={session?.token ?? 'signed-out'} /></Protected>;
+  return <Protected final><HealthItues key={session?.token ?? 'signed-out'} /></Protected>;
 }
 
-type HealthItuesPreview = {
-  version: string;
-  subscales: { label: string; items: { code: string; statement: string }[] }[];
-};
-
-function HealthItuesStatus() {
-  const { api } = usePatient();
-  const [preview, setPreview] = useState<HealthItuesPreview | null>(null);
-  useEffect(() => {
-    let mounted = true;
-    void api<{ data: { preview: HealthItuesPreview | null } }>('/patient/health-itues/status')
-      .then(result => { if (mounted) setPreview(result.data.preview); })
-      .catch(() => { if (mounted) setPreview(null); });
-    return () => { mounted = false; };
-  }, [api]);
-
-  return <Frame title="Penilaian aplikasi" step="F10 · FORMULIR AKHIR">
-    <Card>
-      <Heading>Health-ITUES</Heading>
-      <Copy>Pengisian belum dibuka. Tim penelitian masih menetapkan siapa yang mengisi, pilihan jawaban, dan jadwal.</Copy>
-      <Button title="Kirim penilaian · belum tersedia" disabled />
-    </Card>
-    {preview && <>
-      <Notice>Pratinjau UAT sintetis · versi {preview.version}. Tidak ada jawaban yang dikumpulkan.</Notice>
-      {preview.subscales.map(group => <Card key={group.label}>
-        <Heading>{group.label}</Heading>
-        {group.items.map(item => <Copy key={item.code}>{item.code} · {item.statement}</Copy>)}
-      </Card>)}
-    </>}
-  </Frame>;
-}
 const local = StyleSheet.create({
   check: {
     minHeight: 56,

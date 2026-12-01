@@ -22,8 +22,8 @@ H §1 adalah sumber substansi HITU-01. Bandingkan referensi wording dengan [kata
 | H §1 dan HITU-02, target dan tampilan | Responden adalah pasien. Tampilkan seluruh 20 item dalam urutan dan wording v1.0, termasuk placeholder literal. Semua item opsional dan dapat dilewati. |
 | HITU-02, jawaban mentah | Nilai yang dijawab adalah integer 1–5. Label persis tercantum di bawah. Tiada opsi terpilih secara default. Isian yang dilewati tetap null/unanswered. Kontrak simpan/ekspor harus menjaga missing, tanpa mengubahnya menjadi 0, 3 atau respons negatif implisit. |
 | H §2 dan HITU-02, scoring | Sumber final scoring dan mapping item belum tersedia. Total dan subskala tidak dihitung sebelum keduanya diterima dari peneliti. |
-| HITU-02, jadwal dan koreksi | Status pasien masih review-only. Klarifikasi peneliti yang diteruskan developer untuk PR #24 menetapkan pembukaan mulai Hari 30 setelah tanggal pulang. Tanggal tutup, aturan koreksi dan ketergantungan terhadap isian harian belum diputuskan. |
-| G PR #18, versi dan ekspor | Katalog 1.0, migrasi penyimpanan, endpoint status/review dan dashboard tersedia. Submit dan ekspor jawaban penelitian belum menjadi kontrak aktif. Pengelola data/IT sahkan audit, pseudonimisasi dan versi item pada ekspor sintetis. Dataset usability dipisahkan dari outcome klinis. |
+| HITU-02, jadwal dan koreksi | Koleksi pasien memakai aktivasi eksplisit dan kontrak berversi. Klarifikasi peneliti yang diteruskan developer untuk PR #24 menetapkan pembukaan mulai Hari 30 setelah tanggal pulang. Tanggal tutup, aturan koreksi dan ketergantungan terhadap isian harian belum diputuskan. |
+| G PR #18, versi dan ekspor | Katalog 1.0, migrasi penyimpanan, endpoint status/review dan dashboard tersedia. Pengiriman mentah dan proyeksi dashboard sudah didukung. Unduh massal masih memerlukan keputusan. Pengelola data/IT sahkan audit, pseudonimisasi dan versi item pada ekspor sintetis. Dataset usability dipisahkan dari outcome klinis. |
 
 
 | Nilai mentah | Label |
@@ -36,12 +36,12 @@ H §1 adalah sumber substansi HITU-01. Bandingkan referensi wording dengan [kata
 
 ### Referensi interpretasi peneliti
 
-Klarifikasi PR #24 memberikan band interpretasi berikut sebagai referensi. Implementasi scoring tetap di luar cakupan. Metode agregasi, reverse scoring, minimum jawaban valid, pembulatan dan perlakuan missing dalam skor masih memerlukan sumber dan keputusan.
+Klarifikasi penilaian akhir pasien memberikan label Indonesia untuk band berikut. Band disimpan sebagai metadata versi 1.0 pada kontrak respons. Implementasi scoring tetap di luar cakupan. Metode agregasi, reverse scoring, minimum jawaban valid, pembulatan dan perlakuan missing dalam skor masih memerlukan sumber dan keputusan.
 
 | Rentang | Interpretasi |
 | --- | --- |
-| 1.00–1.80 | Very Poor |
-| 1.81–2.60 | Poor |
-| 2.61–3.40 | Moderate |
-| 3.41–4.20 | Good |
-| 4.21–5.00 | Excellent |
+| 1.00–1.80 | Sangat Rendah / Sangat Buruk |
+| 1.81–2.60 | Rendah / Buruk |
+| 2.61–3.40 | Sedang / Cukup |
+| 3.41–4.20 | Tinggi / Baik |
+| 4.21–5.00 | Sangat Tinggi / Sangat Baik |

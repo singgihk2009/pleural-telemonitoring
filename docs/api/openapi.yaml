@@ -1173,13 +1173,13 @@ paths:
   /api/v1/patient/health-itues/status:
     get:
       operationId: patientHealthItuesStatus
-      summary: Get Health-ITUES readiness without asserting eligibility
-      description: Patient principal only. Read-only preview is restricted to isolated synthetic UAT. Submission is closed.
+      summary: Get eligibility and own receipt for the patient Health-ITUES
+      description: Opens on discharge-based WIB study day 30 when collection is enabled. Operational submissions after day 30 are deferred pending the closure decision. Synthetic UAT may exercise days 30 and later in the isolated test schema.
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: Non-cacheable readiness and optional UAT preview.
+          description: Non-cacheable eligibility, catalog and optional own receipt.
           content:
             application/json:
               schema:
@@ -1188,9 +1188,22 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [can_submit, preview]
+                    required: [study_day, can_submit, reason, submission_id, instrument, submitted, preview]
                     properties:
-                      can_submit: {type: boolean, const: false}
+                      study_day: {type: [integer, 'null']}
+                      can_submit: {type: boolean}
+                      reason:
+                        type: [string, 'null']
+                        enum: [not_yet_eligible, collection_disabled, closure_pending, submitted, null]
+                      submission_id: {type: [string, 'null'], format: uuid}
+                      instrument:
+                        anyOf:
+                        - $ref: '#/components/schemas/HealthItuesBaseline'
+                        - type: 'null'
+                      submitted:
+                        anyOf:
+                        - $ref: '#/components/schemas/HealthItuesReceipt'
+                        - type: 'null'
                       preview:
                         anyOf:
                         - $ref: '#/components/schemas/HealthItuesBaseline'
@@ -1199,6 +1212,91 @@ paths:
           description: Authentication required.
         '403':
           description: Patient principal required.
+        '429':
+          description: Too many requests.
+  /api/v1/patient/health-itues/responses:
+    post:
+      operationId: submitHealthItues
+      summary: Submit the immutable patient Health-ITUES raw response
+      description: Patient principal only. Identity is server derived. One response per patient and instrument version. Omitted and null items are canonicalized to omission. No score is computed.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [submission_id, version, contract_version, answers]
+              properties:
+                submission_id: {type: string, format: uuid}
+                version: {type: string, maxLength: 40}
+                contract_version: {type: string, const: health_itues_response_v1}
+                answers: {$ref: '#/components/schemas/HealthItuesRawAnswers'}
+      responses:
+        '201': &healthItuesWrite
+          description: Committed response or verified retry receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, replayed]
+                properties:
+                  data: {$ref: '#/components/schemas/HealthItuesReceipt'}
+                  replayed: {type: boolean}
+        '200': *healthItuesWrite
+        '401':
+          description: Authentication required.
+        '403':
+          description: Patient principal required.
+        '409':
+          description: Ineligible, stale version, duplicate response or UUID conflict.
+        '422':
+          description: Invalid item, raw value or envelope.
+        '429':
+          description: Too many requests.
+        '503':
+          description: Storage error. Check status or retry the same UUID and payload.
+  /api/v1/research/health-itues/responses:
+    get:
+      operationId: reviewHealthItuesResponses
+      summary: Read paginated coded Health-ITUES responses
+      description: Lead researcher authority required. Audited read-only raw data foundation for a future export. Direct identifiers, scores and timestamps are excluded.
+      security:
+      - bearerAuth: []
+      parameters:
+      - in: query
+        name: page
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Coded raw responses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [participant_code, version, answers]
+                      properties:
+                        participant_code: {type: string}
+                        version: {type: string}
+                        answers: {$ref: '#/components/schemas/HealthItuesRawAnswers'}
+                  meta:
+                    type: object
+                    required: [current_page, last_page]
+                    properties:
+                      current_page: {type: integer}
+                      last_page: {type: integer}
+        '401':
+          description: Authentication required.
+        '403':
+          description: Lead researcher authority required.
         '429':
           description: Too many requests.
   /api/v1/research/health-itues/instrument:
@@ -1210,7 +1308,7 @@ paths:
       - bearerAuth: []
       responses:
         '200':
-          description: Content baseline without response options or participant data.
+          description: Content, raw response scale and interpretation references without participant data.
           content:
             application/json:
               schema:
@@ -1595,14 +1693,47 @@ components:
                 type: array
                 items: {$ref: '#/components/schemas/EducationRevision'}
         meta: {$ref: '#/components/schemas/EducationPageMeta'}
+    HealthItuesRawAnswers:
+      type: object
+      maxProperties: 20
+      propertyNames: {pattern: '^S(0[1-9]|1[0-9]|20)$'}
+      additionalProperties: {type: [integer, 'null'], minimum: 1, maximum: 5}
+    HealthItuesReceipt:
+      type: object
+      required: [submission_id, version, answers, received_at]
+      properties:
+        submission_id: {type: string, format: uuid}
+        version: {type: string}
+        answers: {$ref: '#/components/schemas/HealthItuesRawAnswers'}
+        received_at: {type: string, format: date-time}
     HealthItuesBaseline:
       type: object
-      required: [version, language, decision, source_sha256, subscales]
+      required: [version, language, decision, source_sha256, subscales, contract_version, instrument_version, scale, interpretation_version, interpretation_bands]
       properties:
         version: {type: string}
         language: {type: string, const: id}
         decision: {type: string}
         source_sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+        contract_version: {type: string, const: health_itues_response_v1}
+        instrument_version: {type: string}
+        scale:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value: {type: integer, minimum: 1, maximum: 5}
+              label: {type: string}
+        interpretation_version: {type: string}
+        interpretation_bands:
+          type: array
+          description: Versioned interpretation references supplied by the researcher. No score is calculated or assigned.
+          items:
+            type: object
+            required: [range, label]
+            properties:
+              range: {type: string}
+              label: {type: string}
         subscales:
           type: array
           items:
