@@ -1170,6 +1170,186 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '409':
           description: Topic code, state or expected version conflicts.
+  /api/v1/patient/synthetic-monitoring:
+    get:
+      operationId: syntheticMonitoringPatient
+      summary: Read own synthetic monitoring result and reassessment
+      description: Isolated, explicitly enabled synthetic UAT only. No clinical instructions or notifications.
+      security: *id001
+      responses:
+        '200':
+          description: Synthetic marker and own latest result, pending repeat and most recent receipt, each nullable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data]
+                properties:
+                  synthetic_uat: {const: true}
+                  data:
+                    type: object
+                    required: [latest, repeat, reassessment]
+                    properties:
+                      latest:
+                        anyOf:
+                        - $ref: '#/components/schemas/SyntheticMonitoringFinding'
+                        - type: 'null'
+                      repeat:
+                        type: [object, 'null']
+                        properties:
+                          id: {type: string, format: uuid}
+                          due_at: {type: string, format: date-time}
+                          ready: {type: boolean}
+                      reassessment:
+                        anyOf:
+                        - $ref: '#/components/schemas/SyntheticMonitoringRepeat'
+                        - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Simulation is disabled.
+  /api/v1/patient/synthetic-monitoring/{case}/repeat:
+    post:
+      operationId: syntheticMonitoringRepeat
+      summary: Submit one due synthetic VAS reassessment
+      description: Scoped to the owning synthetic patient. An exact UUID and VAS retry replays the original ULANG receipt. Daily history and receipt are unchanged.
+      security: *id001
+      parameters: &syntheticCase
+      - name: case
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [submission_id, vas]
+              properties:
+                submission_id: {type: string, format: uuid}
+                vas: {type: integer, minimum: 0, maximum: 100}
+      responses:
+        '200': &syntheticRepeatResponse
+          description: Synthetic result receipt and replay marker.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synthetic_uat: {const: true}
+                  replayed: {type: boolean}
+                  data: {$ref: '#/components/schemas/SyntheticMonitoringRepeat'}
+        '201': *syntheticRepeatResponse
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Disabled, unknown or inaccessible case.
+        '409':
+          description: Not due or conflicting submission.
+  /api/v1/research/synthetic-monitoring:
+    get:
+      operationId: syntheticMonitoringResearcher
+      summary: List synthetic monitoring results and follow-up
+      description: Lead researcher only. Filters use server records and all timestamps are UTC unless labeled WIB.
+      security: *id001
+      parameters:
+      - name: level
+        in: query
+        schema: {type: string, enum: [HIJAU, KUNING, MERAH, TINJAU_MANUAL]}
+      - name: state
+        in: query
+        schema: {type: string, enum: [BARU, DIKONFIRMASI, DITINDAKLANJUTI, SELESAI]}
+      - name: date_wib
+        in: query
+        schema: {type: string, format: date}
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Synthetic marker and paginated cases with coded participant, state, deadline and optional reassessment.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synthetic_uat: {const: true}
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                      - $ref: '#/components/schemas/SyntheticMonitoringFinding'
+                      - type: object
+                        properties:
+                          participant_code: {type: string}
+                          state: {type: string}
+                          step: {type: integer}
+                          deadline_at: {type: [string, 'null'], format: date-time}
+                          sla_breached: {type: boolean}
+                          reassessment:
+                            anyOf:
+                            - $ref: '#/components/schemas/SyntheticMonitoringRepeat'
+                            - type: 'null'
+                  meta:
+                    type: object
+                    properties:
+                      current_page: {type: integer}
+                      last_page: {type: integer}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Simulation is disabled.
+  /api/v1/research/synthetic-monitoring/{case}/follow-up:
+    post:
+      operationId: syntheticMonitoringFollowUp
+      summary: Append the next synthetic follow-up state
+      description: Lead researcher only. Compare-and-set under lock, with immutable transition events and audit.
+      security: *id001
+      parameters: *syntheticCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_step]
+              properties:
+                expected_step: {type: integer, minimum: 0, maximum: 2}
+      responses:
+        '200':
+          description: Synthetic marker and committed step and state.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Disabled or unknown case.
+        '409':
+          description: Stale or ineligible transition.
+  /api/v1/research/synthetic-monitoring/missed:
+    post:
+      operationId: syntheticMonitoringMissed
+      summary: Manually simulate missed assessments
+      description: Lead researcher only. Available at or after 09:00 WIB. Records at most one synthetic case per absence streak.
+      security: *id001
+      responses:
+        '200':
+          description: Synthetic marker and count of newly created cases.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Simulation is disabled.
+        '409':
+          description: Before the simulation window.
   /api/v1/synthetic-uat/profile:
     get:
       operationId: syntheticUatProfile
@@ -1711,6 +1891,31 @@ components:
                 type: array
                 items: {$ref: '#/components/schemas/EducationRevision'}
         meta: {$ref: '#/components/schemas/EducationPageMeta'}
+    SyntheticMonitoringFinding:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        entry_id: {type: [string, 'null'], format: uuid}
+        date_wib: {type: string, format: date}
+        level: {type: string, enum: [HIJAU, KUNING, MERAH, TINJAU_MANUAL]}
+        vas: {type: [integer, 'null']}
+        baseline: {type: [integer, 'null']}
+        delta: {type: [integer, 'null']}
+        instrument_version: {type: [string, 'null']}
+        rule_version: {type: string}
+        rules: {type: array, items: {type: string}}
+    SyntheticMonitoringRepeat:
+      type: object
+      properties:
+        kind: {const: ULANG}
+        case_id: {type: string, format: uuid}
+        submission_id: {type: string, format: uuid}
+        vas: {type: integer}
+        delta: {type: [integer, 'null']}
+        level: {type: string}
+        rule_version: {type: string}
+        rules: {type: array, items: {type: string}}
+        received_at: {type: string, format: date-time}
     HealthItuesRawAnswers:
       type: object
       maxProperties: 20

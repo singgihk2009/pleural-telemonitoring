@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react'
+import { ApiError, request, type Session } from './api'
+
+const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
+const states = ['BARU', 'DIKONFIRMASI', 'DITINDAKLANJUTI', 'SELESAI']
+type Row = {
+  id: string; level: string; step: number; state: string; participant_code: string; date_wib: string;
+  instrument_version: string | null; rule_version: string; rules: string[]; deadline_at: string | null;
+  vas: number | null; baseline: number | null; delta: number | null; sla_breached: boolean;
+  reassessment: { vas: number; level: string } | null;
+}
+type Page = { synthetic_uat: boolean; data: Row[]; meta: { current_page: number; last_page: number } }
+const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
+const base = '/research/synthetic-monitoring'
+
+function Deadline({ deadline, active, breached }: { deadline: string; active: boolean; breached: boolean }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!active) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [active])
+  const minutes = Math.ceil((Date.parse(deadline) - now) / 60000)
+  return <p>Batas respons {stamp(deadline)} WIB{breached || (active && minutes <= 0)
+    ? ' · Terlampaui' : active ? ` · ${minutes} menit tersisa` : ''}</p>
+}
+
+export function SyntheticMonitoring({ session, onExpired }: { session: Session; onExpired(): void }) {
+  const [level, setLevel] = useState('')
+  const [state, setState] = useState('')
+  const [date, setDate] = useState('')
+  const [page, setPage] = useState(1)
+  const [reload, setReload] = useState(0)
+  const [results, setResults] = useState<Page | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({ page: String(page) })
+    if (level) params.set('level', level)
+    if (state) params.set('state', state)
+    if (date) params.set('date_wib', date)
+    void request<Page>(`${base}?${params}`, session.token, 'GET', undefined, controller.signal)
+      .then(result => {
+        if (!result.synthetic_uat) throw new Error('Unexpected profile')
+        if (!controller.signal.aborted) setResults(result)
+      })
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return
+        if (failure instanceof ApiError && failure.status === 401) onExpired()
+        else setError('Monitoring simulasi belum dapat dimuat.')
+      })
+    return () => controller.abort()
+  }, [date, level, onExpired, page, reload, session.token, state])
+
+  async function update(path: string, body: object) {
+    if (busy) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await request<{ synthetic_uat: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
+      if (!result.synthetic_uat) throw new Error('Unexpected profile')
+      setNotice(result.created === undefined ? `Status simulasi ${result.state}.` : `${result.created} kasus baru untuk simulasi absensi.`)
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired()
+      else setNotice('Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
+    } finally {
+      invalidate()
+      setReload(n => n + 1); setBusy(false)
+    }
+  }
+  function invalidate() { setResults(null); setError('') }
+
+  return <section id="synthetic-monitoring" className="form-section">
+    <h2>Monitoring simulasi UAT</h2>
+    <p>Data sintetis. Hasil ini tidak digunakan untuk perawatan.</p>
+    <label>Tingkat<select value={level} onChange={e => { invalidate(); setPage(1); setLevel(e.target.value) }}><option value="">Semua</option>{levels.map(v => <option key={v}>{v}</option>)}</select></label>
+    <label>Status<select value={state} onChange={e => { invalidate(); setPage(1); setState(e.target.value) }}><option value="">Semua</option>{states.map(v => <option key={v}>{v}</option>)}</select></label>
+    <label>Tanggal WIB<input type="date" value={date} onChange={e => { invalidate(); setPage(1); setDate(e.target.value) }} /></label>
+    <button type="button" className="secondary" disabled={busy} onClick={() => { invalidate(); setReload(n => n + 1) }}>Muat ulang</button>
+    {results && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
+    {notice && <p role="status">{notice}</p>}
+    {error ? <p role="alert">{error}</p> : !results ? <p>Memuat simulasi…</p> : <>
+      {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
+      {results.data.map(row => <article key={row.id}>
+        <h3>{row.participant_code} · {row.level} · {row.state}</h3>
+        <p>{row.date_wib} WIB · {row.rule_version} · {row.instrument_version ?? 'Absensi'}</p>
+        <p>VAS {row.vas ?? '—'} · Baseline {row.baseline ?? '—'} · Delta {row.delta ?? '—'}</p>
+        {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
+        {row.deadline_at && <Deadline deadline={row.deadline_at} active={row.step === 0} breached={row.sla_breached} />}
+        {row.reassessment && <p>VAS ulang {row.reassessment.vas} mm · {row.reassessment.level}</p>}
+        {row.level !== 'HIJAU' && row.step < 3 && <button type="button" className="secondary" disabled={busy}
+          onClick={() => { void update(`${base}/${row.id}/follow-up`, { expected_step: row.step }) }}>
+          {['Konfirmasi', 'Catat tindak lanjut simulasi', 'Selesaikan simulasi'][row.step]}
+        </button>}
+      </article>)}
+      <button type="button" className="secondary" disabled={page <= 1} onClick={() => { invalidate(); setPage(p => p - 1) }}>Halaman sebelumnya</button>
+      <button type="button" className="secondary" disabled={page >= results.meta.last_page} onClick={() => { invalidate(); setPage(p => p + 1) }}>Halaman berikutnya</button>
+    </>}
+  </section>
+}

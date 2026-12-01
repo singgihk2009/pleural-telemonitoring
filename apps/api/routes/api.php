@@ -10,6 +10,7 @@ use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\HealthItuesController;
 use App\Http\Controllers\InstrumentPublicationController;
 use App\Http\Controllers\ParticipantController;
+use App\Http\Controllers\SyntheticMonitoringController;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,13 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         Route::post('/patient/assessments', [AssessmentController::class, 'store']);
         Route::get('/patient/assessments', [AssessmentController::class, 'history']);
         Route::get('/participants/{participant}/assessments', [AssessmentController::class, 'researcherHistory']);
+    });
+    Route::middleware('throttle:assessment')->group(function () {
+        Route::get('/patient/synthetic-monitoring', [SyntheticMonitoringController::class, 'patient']);
+        Route::post('/patient/synthetic-monitoring/{case}/repeat', [SyntheticMonitoringController::class, 'repeat'])->whereUuid('case');
+        Route::get('/research/synthetic-monitoring', [SyntheticMonitoringController::class, 'dashboard']);
+        Route::post('/research/synthetic-monitoring/missed', [SyntheticMonitoringController::class, 'missed']);
+        Route::post('/research/synthetic-monitoring/{case}/follow-up', [SyntheticMonitoringController::class, 'followUp'])->whereUuid('case');
     });
     Route::get('/patient/education', [EducationController::class, 'patientIndex']);
     Route::get('/patient/education/{code}', [EducationController::class, 'patientShow']);

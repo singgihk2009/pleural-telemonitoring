@@ -15,3 +15,5 @@ Status **REVIEW ONLY**. V hlm. 9–10 dan S hlm. 4/7 diperiksa langsung. CLN-01 
 Keputusan operasional terbuka mencakup perbedaan jawaban kosong, gejala negatif dan item tidak berlaku. Perlu aturan untuk baseline hilang, data belum tersinkron, serta kasus dengan sebagian gejala diketahui. Verifikasi setiap opsi gejala dari PDF dan lacak ke versi instrumen.
 
 Simulasi algoritme hanya memakai data sintetis dan fixture yang terpisah dari aplikasi layanan. Aktivasi server, FCM, WhatsApp, pengingat klinis dan arahan pasien berbasis hasil menunggu persetujuan di atas.
+
+PR #27 menyediakan implementasi terpisah dengan data sintetis dan guard lingkungan. Status review atas penggunaan operasional tetap berlaku. [Aturan simulasi dan UAT](../../uat/PR-27.md).

@@ -35,6 +35,7 @@ services:
       SESSION_DRIVER: array
       CACHE_STORE: array
       QUEUE_CONNECTION: sync
+      TELENAPAS_SYNTHETIC_MONITORING: "${UAT_MONITORING_ENABLED:-false}"
       TELENAPAS_SYNTHETIC_UAT: "true"
       TELENAPAS_HEALTH_ITUES_COLLECTION: "true"
     ports:
