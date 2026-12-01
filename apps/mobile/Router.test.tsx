@@ -38,8 +38,8 @@ function loginReplies(date = wibToday, procedure?: string | null) {
       reply({ data: { id: 'SYNTHETIC-ID', status: 'AKTIF', tanggal_pulang: date, ...(procedure === undefined ? {} : { tanggal_tindakan: procedure }) } }),
     );
 }
-async function enter() {
-  await fireEvent.changeText(screen.getByLabelText('Kode responden'), 'SYNTHETIC-CODE');
+async function enter(code = 'SYNTHETIC-CODE') {
+  await fireEvent.changeText(screen.getByLabelText('Kode responden'), code);
   await fireEvent.changeText(screen.getByLabelText('PIN 6 digit'), '012345');
   await fireEvent.press(screen.getByRole('button', { name: 'Masuk' }));
 }
@@ -61,6 +61,56 @@ test('protected deep links go to login; help remains accessible', async () => {
   expect(screen.getByRole('button', { name: 'Darurat 119' })).toBeTruthy();
   expect(mockFetch).not.toHaveBeenCalled();
 });
+test('release UAT rejects a non-synthetic server before credentials are sent', async () => {
+  process.env.EXPO_PUBLIC_SYNTHETIC_UAT = 'release';
+  try {
+    mockFetch.mockResolvedValueOnce(reply({ profile: 'OTHER', health_itues: true }));
+    await renderRouter(routes, { initialUrl: '/' });
+    await screen.findByText('Selamat datang');
+    await enter('SYN-UAT-REPORT');
+    expect(await screen.findByText(/API sintetis TeleNapas belum aktif/)).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][0]).toContain('/synthetic-uat/profile');
+    expect(mockFetch.mock.calls[0][1].body).toBeUndefined();
+    expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  } finally {
+    delete process.env.EXPO_PUBLIC_SYNTHETIC_UAT;
+  }
+});
+
+test('release UAT verifies a compatible server before patient login', async () => {
+  process.env.EXPO_PUBLIC_SYNTHETIC_UAT = 'release';
+  try {
+    mockFetch.mockResolvedValueOnce(reply({ profile: 'TELENAPAS_SYNTHETIC_UAT', health_itues: true }));
+    loginReplies();
+    await renderRouter(routes, { initialUrl: '/' });
+    await screen.findByText('Selamat datang');
+    await enter('SYN-UAT-REPORT');
+    expect(await screen.findByText('Pernyataan awal')).toBeTruthy();
+    expect(mockFetch.mock.calls[0][0]).toContain('/synthetic-uat/profile');
+    expect(mockFetch.mock.calls[1][0]).toContain('/auth/patient/login');
+  } finally {
+    delete process.env.EXPO_PUBLIC_SYNTHETIC_UAT;
+  }
+});
+
+test('release UAT does not send a restored token to an incompatible API', async () => {
+  process.env.EXPO_PUBLIC_SYNTHETIC_UAT = 'release';
+  try {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(JSON.stringify({
+      token: 'SYN-OLD', expires: new Date(Date.now() + 3600000).toISOString(),
+    }));
+    mockFetch.mockResolvedValueOnce(reply({ profile: 'TELENAPAS_SYNTHETIC_UAT', health_itues: false }));
+    await renderRouter(routes, { initialUrl: '/daily' });
+    expect(await screen.findByText(/API sintetis TeleNapas belum aktif/)).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
+    expect(screen).toHavePathname('/');
+  } finally {
+    delete process.env.EXPO_PUBLIC_SYNTHETIC_UAT;
+  }
+});
+
 test('invalid PIN never reaches the server', async () => {
   await renderRouter(routes, { initialUrl: '/' });
   await screen.findByText('Selamat datang');
@@ -176,6 +226,9 @@ test('day 31 closes daily navigation and leaves final form available', async () 
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   expect(await screen.findByText('Masa pemantauan 30 hari sudah selesai')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeNull();
+  for (const menu of ['Riwayat', 'Edukasi', 'Lapor kejadian', 'Pesan']) {
+    expect(screen.getByRole('button', { name: new RegExp(menu) })).toBeTruthy();
+  }
   await fireEvent.press(screen.getByRole('button', { name: 'Buka formulir akhir' }));
   expect(await screen.findByText('Health-ITUES')).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();

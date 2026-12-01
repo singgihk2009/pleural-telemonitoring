@@ -54,6 +54,16 @@ export function PatientProvider({ children }: PropsWithChildren) {
       }));
     }
   }
+  async function verifySyntheticServer() {
+    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT) return;
+    try {
+      const { profile, health_itues } = await request<{ profile: string; health_itues: boolean }>('/synthetic-uat/profile');
+      if (profile === 'TELENAPAS_SYNTHETIC_UAT' && health_itues === true) return;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) throw error;
+    }
+    throw new ApiError(404, 'API sintetis TeleNapas belum aktif. Minta administrator memeriksa lingkungan UAT.');
+  }
   async function identity(session: Session): Promise<Profile> {
     if (Date.parse(session.expires) <= Date.now())
       throw new ApiError(401, 'Sesi berakhir. Silakan masuk kembali.');
@@ -85,6 +95,8 @@ export function PatientProvider({ children }: PropsWithChildren) {
         setState((s) => ({ ...s, ready: true, busy: false }));
         return;
       }
+      await verifySyntheticServer();
+      if (run !== generation.current) return;
       const profile = await identity(session);
       if (run !== generation.current) return;
       current.current = session;
@@ -153,11 +165,10 @@ export function PatientProvider({ children }: PropsWithChildren) {
     let issued: Session | null = null;
     let committed = false;
     try {
-      if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !__DEV__) {
-        const profile = await request<{ profile: string }>('/synthetic-uat/profile');
-        if (run !== generation.current) return;
-        if (profile.profile !== 'TELENAPAS_SYNTHETIC_UAT') throw new Error('Unexpected synthetic UAT server');
-      }
+      if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !code.trim().startsWith('SYN-UAT-'))
+        throw new ApiError(400, 'Gunakan kode peserta sintetis SYN-UAT-.');
+      await verifySyntheticServer();
+      if (run !== generation.current) return;
       const response = await request<{
         access_token: string;
         expires_at: string;

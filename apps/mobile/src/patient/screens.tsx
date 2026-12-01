@@ -65,7 +65,9 @@ function Login() {
   }
   return (
     <Frame title="Selamat datang" step="F1 · MASUK" back={false}>
-      <Copy style={styles.muted}>Masuk dengan akun yang diberikan tim penelitian.</Copy>
+      <Copy style={styles.muted}>{process.env.EXPO_PUBLIC_SYNTHETIC_UAT
+        ? 'UAT sintetis. Masuk dengan akun uji dari tim penelitian.'
+        : 'Masuk dengan akun yang diberikan tim penelitian.'}</Copy>
       {session.message ? <Notice>{session.message}</Notice> : null}
       <Card>
         <View>
@@ -165,7 +167,7 @@ function Home() {
   const closed = day !== null && day > 30;
   const queue = useOfflineQueue();
   return (
-    <Frame title={closed ? 'Pemantauan selesai' : 'Beranda'} step="PEMANTAUAN ANDA" back={false}>
+    <Frame title={closed ? 'Pemantauan selesai' : 'Beranda'} step={process.env.EXPO_PUBLIC_SYNTHETIC_UAT ? 'UAT SINTETIS' : 'PEMANTAUAN ANDA'} back={false}>
       <Card style={{ backgroundColor: '#E6EFFA' }}>
         <Heading>
           {day === null
@@ -203,39 +205,25 @@ function Home() {
           </Notice>
         </>
       )}
-      {(day === null || day <= 30) && (
-        <>
-          <View style={local.grid}>
-            {(
-              [
-                { name: 'Riwayat', path: '/history', icon: '01' },
-                { name: 'Edukasi', path: '/education', icon: '02' },
-                { name: 'Lapor kejadian', path: '/event', icon: '03' },
-                { name: 'Pesan', path: '/contact', icon: '04' },
-              ] as const
-            ).map((item) => (
-              <Pressable
-                key={item.path}
-                accessibilityRole="button"
-                onPress={() => router.push(item.path)}
-                style={local.tile}
-              >
-                <Copy style={local.tileNumber}>{item.icon}</Copy>
-                <Copy style={styles.sectionTitle}>{item.name}</Copy>
-                <Copy style={{ color: colors.blue }}>Buka →</Copy>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      )}
+      <View style={local.grid}>
+        {([
+          { name: 'Riwayat', path: '/history', icon: '01' },
+          { name: 'Edukasi', path: '/education', icon: '02' },
+          { name: 'Lapor kejadian', path: '/event', icon: '03' },
+          { name: 'Pesan', path: '/contact', icon: '04' },
+        ] as const).map((item) => (
+          <Pressable key={item.path} accessibilityRole="button" onPress={() => router.push(item.path)} style={local.tile}>
+            <Copy style={local.tileNumber}>{item.icon}</Copy>
+            <Copy style={styles.sectionTitle}>{item.name}</Copy>
+            <Copy style={{ color: colors.blue }}>Buka →</Copy>
+          </Pressable>
+        ))}
+      </View>
       {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <>
         <Button title="Kotak masuk pengingat" secondary onPress={() => router.push('/notifications')} />
-        {closed && <Button title="Lapor kejadian" secondary onPress={() => router.push('/event')} />}
-        {closed && <Button title="Kontak penelitian" secondary onPress={() => router.push('/contact')} />}
         <Button title="Monitoring simulasi UAT" secondary onPress={() => router.push('/feedback')} />
         <Button title="VAS ulang simulasi UAT" secondary onPress={() => router.push('/repeat')} />
       </>}
-      {closed && <Button title="Lihat riwayat tersimpan" secondary onPress={() => router.push('/history')} />}
       <Button
         title="Buka formulir akhir"
         secondary
@@ -256,45 +244,6 @@ export function DailyScreen() {
     <Protected final>
       <DailyAssessment />
     </Protected>
-  );
-}
-const illustrativeSymptoms = [
-  ['Sesak saat istirahat', ['Tidak', 'Ya']],
-  ['Nyeri dada', ['Ringan', 'Hebat']],
-  ['Bibir/ujung jari kebiruan', ['Tidak', 'Ya']],
-  ['Penurunan kesadaran, bingung (keluarga)', ['Tidak', 'Ya']],
-  ['Batuk darah', ['Tidak', 'Ya']],
-  ['Demam', ['Tidak', 'Ya']],
-  ['Batuk bertambah', ['Tidak', 'Ya']],
-  ['Bekas tusukan nyeri/rembes/bengkak', ['Tidak', 'Ya']],
-] as const;
-export function SymptomForm() {
-  return (
-    <>
-      <Notice>
-        Contoh susunan dari wireframe, bukan daftar gejala final. Pilihan dan pengiriman belum
-        diaktifkan; menunggu persetujuan peneliti dan layanan server.
-      </Notice>
-      <Card>
-        {illustrativeSymptoms.map(([label, options]) => (
-          <View key={label} style={local.symptom}>
-            <Copy style={styles.label}>{label}</Copy>
-            <View style={local.options}>
-              {options.map((option) => (
-                <Button key={option} title={option} secondary disabled />
-              ))}
-            </View>
-          </View>
-        ))}
-        <Copy>Diisi oleh</Copy>
-        <View style={local.options}>
-          <Button title="Pasien" secondary disabled />
-          <Button title="Keluarga" secondary disabled />
-        </View>
-        <Button title="Kirim · belum tersedia" disabled />
-      </Card>
-      <Button title="Tentang umpan balik" secondary onPress={() => router.push('/feedback')} />
-    </>
   );
 }
 export function FeedbackScreen() {
@@ -361,24 +310,4 @@ const local = StyleSheet.create({
     minHeight: 150,
   },
   tileNumber: { color: colors.blue, fontSize: 22, fontWeight: '700', lineHeight: 30 },
-  symptom: { borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 16 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' },
-  emptyChart: {
-    minHeight: 160,
-    borderLeftWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#8B9FB7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  calendar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  day: {
-    width: 44,
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

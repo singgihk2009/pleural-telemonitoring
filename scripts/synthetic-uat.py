@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provision and optionally exercise TeleNapas via the isolated loopback API."""
+"""Provision and optionally exercise TeleNapas via an allowlisted isolated API."""
 import argparse
 from datetime import datetime, time, timedelta, timezone
 import json
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "http://127.0.0.1:18026/api/v1"
+RELEASE_BASE = "https://telenapas.sintaraniapp.net/api/v1"
 EMAIL = "synthetic-uat-researcher@example.invalid"
 REFERENCE = "SYNTHETIC-UAT-TECHNICAL-ONLY"
 WIB = ZoneInfo("Asia/Jakarta")
@@ -92,6 +93,20 @@ def enroll(staff, code, day, pin, today):
         ensure(state["status"] == "AKTIF", f"Credentials for {code} require manual review.")
     login = api("/auth/patient/login", body={"code": code, "pin": pin})
     return row["id"], login["access_token"]
+
+
+def enroll_control(staff, code, today):
+    discharge = (today - timedelta(days=30)).isoformat()
+    rows = api("/research/participants/search", token=staff, body={"search": code})["data"]
+    row = next((row for row in rows if row["kode"] == code), None)
+    if row is None:
+        row = api("/research/participants", token=staff, expected=201, body={
+            "kode": code, "kelompok": "KONTROL", "tanggal_pulang": discharge,
+            "vas_baseline_mm": 0, "tanggal_consent": discharge, "versi_consent": "SYNTHETIC-UAT",
+        })["data"]
+    ensure(row["tanggal_pulang"] == discharge and row["kelompok"] == "KONTROL"
+           and row["status"] == "AKTIF" and row["versi_consent"] == "SYNTHETIC-UAT",
+           f"Synthetic control participant {code} does not match expected enrollment. No changes made.")
 
 
 def publish_daily(staff, version, now):
@@ -200,14 +215,18 @@ def smoke(staff, patients, expected_version, stamp):
 
 
 def main():
+    global BASE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--credentials", type=Path, required=True)
     parser.add_argument("--generate-credentials", action="store_true")
     parser.add_argument("--cohort", default="REPORT", help="1–8 uppercase letters/digits")
+    parser.add_argument("--api-base", choices=[BASE, RELEASE_BASE], default=BASE)
+    parser.add_argument("--include-control", action="store_true", help="Enroll a Day 30 control without patient credentials.")
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--confirm-publication", action="store_true")
     parser.add_argument("--smoke", action="store_true", help="Writes test responses. Use cohort SMOKE.")
     args = parser.parse_args()
+    BASE = args.api_base
     try:
         ensure(re.fullmatch(r"[A-Z0-9]{1,8}", args.cohort), "Invalid cohort.")
         ensure(args.publish == args.confirm_publication, "Publication needs both explicit flags.")
@@ -227,6 +246,10 @@ def main():
                 code = f"SYN-UAT-{args.cohort}-{stamp}-D{day:02}"
                 patients[day] = enroll(staff, code, day, data["pins"][str(day)], now.date())
                 print(f"Ready: {code}")
+            if args.include_control:
+                control_code = f"SYN-UAT-{args.cohort}-{stamp}-C30"
+                enroll_control(staff, control_code, now.date())
+                print(f"Ready: {control_code} (control, no patient credentials)")
             if args.publish:
                 publish_daily(staff, version, now)
                 publish_education(staff)
