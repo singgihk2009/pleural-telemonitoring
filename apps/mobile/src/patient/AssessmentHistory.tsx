@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { type Assessment } from './assessment';
 import { usePatient } from './context';
 import { colors, styles } from './theme';
@@ -14,6 +14,7 @@ type Trend = {
 };
 type Page = { data: Assessment[]; meta: { last_page: number } };
 const height = 132;
+const lineThickness = 2;
 const days = Array.from({ length: 30 }, (_, index) => index + 1);
 
 function useHistory<T>(path: string, retry: number) {
@@ -34,19 +35,25 @@ function useHistory<T>(path: string, retry: number) {
 
 function VasChart({ trend }: { trend: Trend }) {
   const [width, setWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
   const baseline = trend.meta.vas_baseline_mm;
   const point = (entry: HistoryEntry) => ({
     x: (entry.study_day - 1) / 29 * width,
     y: (100 - entry.vas_mm) / 100 * height,
   });
-  return <Card>
+  return <Card style={local.compact}>
     <Heading>Tren VAS (mm)</Heading>
     <Copy>Baseline: {baseline === null ? 'belum tersedia' : `${baseline} mm`}</Copy>
-    <View style={local.chart}>
-      <View style={local.scale}><Copy>100</Copy><Copy>50</Copy><Copy>0</Copy></View>
+    <View style={[local.chart, { paddingTop: 12 * fontScale }]}>
+      <View style={{ height, width: Math.ceil(30 * fontScale) }}>
+        {[100, 50, 0].map(value => <Copy key={value} style={{
+          position: 'absolute', right: 0, top: height * (100 - value) / 100 - 12 * fontScale,
+        }}>{value}</Copy>)}
+      </View>
       <View style={local.plotColumn}>
         <View testID="history-vas-plot" style={local.plot} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-          {baseline !== null && <View testID="history-baseline" style={[local.baseline, { top: height * (100 - baseline) / 100 }]} />}
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, local.axes]} />
+          {baseline !== null && <View testID="history-baseline" style={[local.baseline, { top: height * (100 - baseline) / 100 - lineThickness / 2 }]} />}
           {width > 0 && trend.data.map((entry, index) => {
             const current = point(entry);
             const previous = trend.data[index - 1];
@@ -54,15 +61,15 @@ function VasChart({ trend }: { trend: Trend }) {
             const start = adjacent ? point(previous) : current;
             const length = Math.hypot(current.x - start.x, current.y - start.y);
             return <View key={entry.id} pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {adjacent && <View style={[local.segment, {
-                width: length, left: (current.x + start.x - length) / 2, top: (current.y + start.y) / 2,
+              {adjacent && <View testID="history-vas-segment" style={[local.segment, {
+                width: length, left: (current.x + start.x - length) / 2, top: (current.y + start.y - lineThickness) / 2,
                 transform: [{ rotate: `${Math.atan2(current.y - start.y, current.x - start.x)}rad` }],
               }]} />}
               <View testID="history-vas-point" style={[local.point, { left: current.x - 4, top: current.y - 4 }]} />
             </View>;
           })}
         </View>
-        <View style={local.ends}><Copy>Hari 1</Copy><Copy>Hari 30</Copy></View>
+        <View style={local.ends}><Copy>1</Copy><Copy>Hari</Copy><Copy>30</Copy></View>
       </View>
     </View>
     {trend.data.length === 0 && <Copy>Belum ada isian harian tersimpan.</Copy>}
@@ -105,6 +112,8 @@ export function AssessmentHistory() {
 }
 
 function History() {
+  const { fontScale } = useWindowDimensions();
+  const cellWidth = Math.max(36, Math.ceil(19 * fontScale));
   const [showAll, setShowAll] = useState(false);
   const [selectedDay, setSelectedDay] = useState<number>();
   const [retry, setRetry] = useState(0);
@@ -119,24 +128,28 @@ function History() {
       <Button title="Coba muat riwayat" onPress={() => setRetry(n => n + 1)} />
     </> : !trend ? <ActivityIndicator accessibilityLabel="Memuat riwayat" /> : <>
       <VasChart trend={trend} />
-      <Card>
+      <Card style={local.compact}>
         <Heading>Kalender pengisian</Heading>
         <Copy>{trend.meta.date_wib} WIB · {trend.meta.study_day === null ? 'Hari penelitian belum tersedia' : `Hari ${trend.meta.study_day}`}</Copy>
         <Copy>✓ Tersimpan · • Hari ini · – Hari lalu tanpa isian · ○ Mendatang · ? Hari belum diketahui</Copy>
-        {Array.from({ length: 5 }, (_, row) => <View key={row} style={local.row}>
-          {days.slice(row * 6, row * 6 + 6).map(day => {
-            const entry = byDay.get(day);
-            const current = trend.meta.study_day;
-            const symbol = entry ? '✓' : current === null ? '?' : day === current ? '•' : day < current ? '–' : '○';
-            const status = entry ? `Tersimpan di server, VAS ${entry.vas_mm} mm` : current === null ? 'Hari belum diketahui' : day === current ? 'Hari ini belum diisi' : day < current ? 'Hari lalu tanpa isian' : 'Mendatang';
-            const isSelected = selected?.study_day === day;
-            return <Pressable key={day} accessibilityRole="button" accessibilityLabel={`Hari ${day}, ${status}`}
-              accessibilityState={{ disabled: !entry, selected: isSelected }} disabled={!entry} onPress={() => setSelectedDay(day)}
-              style={[local.day, symbol === '•' && local.today, entry && local.saved, isSelected && local.selected]}>
-              <Copy style={local.dayText}>{day}{'\n'}{symbol}</Copy>
-            </Pressable>;
-          })}
-        </View>)}
+        <ScrollView horizontal contentContainerStyle={local.calendar} accessibilityLabel="Kalender 30 hari">
+          <View style={{ minWidth: cellWidth * 6 + 15, flexGrow: 1, gap: 4 }}>
+            {Array.from({ length: 5 }, (_, row) => <View key={row} testID="history-calendar-row" style={local.row}>
+              {days.slice(row * 6, row * 6 + 6).map(day => {
+                const entry = byDay.get(day);
+                const current = trend.meta.study_day;
+                const symbol = entry ? '✓' : current === null ? '?' : day === current ? '•' : day < current ? '–' : '○';
+                const status = entry ? `Tersimpan di server, VAS ${entry.vas_mm} mm` : current === null ? 'Hari belum diketahui' : day === current ? 'Hari ini belum diisi' : day < current ? 'Hari lalu tanpa isian' : 'Mendatang';
+                const isSelected = selected?.study_day === day;
+                return <Pressable key={day} accessibilityRole="button" accessibilityLabel={`Hari ${day}, ${status}`}
+                  accessibilityState={{ disabled: !entry, selected: isSelected }} disabled={!entry} onPress={() => setSelectedDay(day)}
+                  style={[local.day, { minWidth: cellWidth }, symbol === '•' && local.today, entry && local.saved, isSelected && local.selected]}>
+                  <Copy style={local.dayText}>{day}{'\n'}{symbol}</Copy>
+                </Pressable>;
+              })}
+            </View>)}
+          </View>
+        </ScrollView>
       </Card>
       {selected && <Details entry={selected} />}
     </>}
@@ -147,17 +160,19 @@ function History() {
 }
 
 const local = StyleSheet.create({
+  compact: { padding: 12 },
   chart: { flexDirection: 'row', gap: 8, paddingHorizontal: 5, marginTop: 10 },
-  scale: { height, justifyContent: 'space-between' },
   plotColumn: { flex: 1 },
-  plot: { height, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  plot: { height },
+  axes: { borderLeftWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   ends: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: 7 },
-  baseline: { position: 'absolute', width: '100%', borderTopWidth: 2, borderColor: '#526278' },
-  segment: { position: 'absolute', height: 2, backgroundColor: colors.blue },
+  baseline: { position: 'absolute', width: '100%', borderTopWidth: lineThickness, borderColor: '#526278' },
+  segment: { position: 'absolute', height: lineThickness, backgroundColor: colors.blue },
   point: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: colors.blue },
+  calendar: { flexGrow: 1 },
   row: { flexDirection: 'row', gap: 3 },
   day: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: colors.border },
-  dayText: { textAlign: 'center', fontVariant: ['tabular-nums'] },
+  dayText: { fontSize: 14, lineHeight: 20, textAlign: 'center', fontVariant: ['tabular-nums'] },
   today: { backgroundColor: '#FFF2CF' },
   saved: { backgroundColor: '#DDF2E6' },
   selected: { borderColor: colors.blue, borderWidth: 2 },

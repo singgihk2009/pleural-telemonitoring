@@ -1,5 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
 import { DailyAssessment } from './src/patient/DailyAssessment';
 import { AssessmentHistory } from './src/patient/AssessmentHistory';
 import { PatientContext, type Context } from './src/patient/context';
@@ -228,4 +228,37 @@ test.each([
   }));
   await mounted.unmount();
   listener.mockRestore();
+});
+
+test.each([180, 360])('VAS strokes meet point centers at plot width %i including 0, 50 and 100', async width => {
+  const data = [[1, 0], [2, 100], [3, 50], [5, 100]].map(([study_day, vas_mm]) => ({
+    ...receipt, id: String(study_day), study_day, vas_mm,
+  }));
+  api.mockResolvedValue({
+    data,
+    meta: { calendar_policy: 'discharge_v1', date_wib: '2026-11-12', study_day: 6, vas_baseline_mm: 50 },
+  });
+  await render(<PatientContext.Provider value={context()}><AssessmentHistory /></PatientContext.Provider>);
+  await screen.findByText('Baseline: 50 mm');
+  await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width } } });
+  const flatten = StyleSheet.flatten;
+  const points = screen.getAllByTestId('history-vas-point').map(node => flatten(node.props.style));
+  const segments = screen.getAllByTestId('history-vas-segment').map(node => flatten(node.props.style));
+  expect(screen.getAllByTestId('history-calendar-row')).toHaveLength(5);
+  expect(screen.getAllByRole('button', { name: /^Hari \d+, / })).toHaveLength(30);
+  expect(points.map(point => point.top + point.height / 2)).toEqual([132, 0, 66, 0]);
+  const baseline = flatten(screen.getByTestId('history-baseline').props.style);
+  expect(baseline.top + baseline.borderTopWidth / 2).toBe(66);
+  expect(segments).toHaveLength(2);
+  segments.forEach((line, index) => {
+    const angle = Number.parseFloat(line.transform[0].rotate);
+    const centerX = line.left + line.width / 2;
+    const centerY = line.top + line.height / 2;
+    const halfX = Math.cos(angle) * line.width / 2;
+    const halfY = Math.sin(angle) * line.width / 2;
+    expect(centerX - halfX).toBeCloseTo(points[index].left + points[index].width / 2);
+    expect(centerY - halfY).toBeCloseTo(points[index].top + points[index].height / 2);
+    expect(centerX + halfX).toBeCloseTo(points[index + 1].left + points[index + 1].width / 2);
+    expect(centerY + halfY).toBeCloseTo(points[index + 1].top + points[index + 1].height / 2);
+  });
 });

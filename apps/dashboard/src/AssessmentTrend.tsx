@@ -50,11 +50,12 @@ export function AssessmentTrend({participantId, session, onExpired}: {
             const currentY = 100 - entry.vas_mm
             const adjacent = previous?.study_day === entry.study_day - 1
             const dx = adjacent ? currentX - x(previous.study_day) : 0
+            // The border-free plot is twice as wide as tall. Express both axes in % of its width.
             const dy = adjacent ? (previous.vas_mm - entry.vas_mm) / 2 : 0
             return <span key={entry.id}>
               {adjacent && <span className="vas-segment" style={{
                 left: `${x(previous.study_day)}%`, top: `${100 - previous.vas_mm}%`,
-                width: `${Math.hypot(dx, dy)}%`, transform: `rotate(${Math.atan2(dy, dx)}rad)`,
+                width: `${Math.hypot(dx, dy)}%`, translate: '0 -50%', transform: `rotate(${Math.atan2(dy, dx)}rad)`,
               }} />}
               <span className="vas-point" style={{left: `${currentX}%`, top: `${currentY}%`}} />
             </span>

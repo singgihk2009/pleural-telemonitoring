@@ -123,3 +123,32 @@ test('plots confirmed observations without bridging gaps and opens the selected 
   expect(screen.getByText('Label historis: Pilihan lama')).toBeTruthy()
   expect(request).toHaveBeenCalledWith('/participants/SYNTHETIC/assessments?view=trend', session.token, 'GET', undefined, expect.any(AbortSignal))
 })
+
+test.each([180, 560])('VAS segments land on marker centers at %i px plot width', async width => {
+  const height = width / 2
+  const data = [[1, 0], [2, 100], [3, 50], [5, 100]].map(([study_day, vas_mm]) => ({
+    id: String(study_day), date_wib: '2026-11-07', study_day, vas_mm, filled_by: 'PASIEN', answers: [],
+  }))
+  vi.mocked(request).mockResolvedValue({data, meta: {
+    calendar_policy: 'discharge_v1', vas_baseline_mm: 50, study_day: 5, date_wib: '2026-11-11',
+  }})
+  const {container} = render(<AssessmentHistory participantId="SYNTHETIC" session={session} onExpired={onExpired}/>)
+  fireEvent.click(screen.getByRole('button', {name: 'Lihat tren VAS 30 hari'}))
+  await screen.findByText(/Baseline: 50 mm/)
+  const points = [...container.querySelectorAll<HTMLElement>('.vas-point')].map(({style}) => ({
+    x: parseFloat(style.left) / 100 * width, y: parseFloat(style.top) / 100 * height,
+  }))
+  const segments = [...container.querySelectorAll<HTMLElement>('.vas-segment')]
+  expect(points.map(point => point.y)).toEqual([height, 0, height / 2, 0])
+  expect(segments).toHaveLength(2)
+  segments.forEach(({style}, index) => {
+    expect(style.translate).toBe('0 -50%')
+    const angle = parseFloat(style.transform.slice('rotate('.length))
+    const length = parseFloat(style.width) / 100 * width
+    const start = {x: parseFloat(style.left) / 100 * width, y: parseFloat(style.top) / 100 * height}
+    expect(start.x).toBeCloseTo(points[index].x)
+    expect(start.y).toBeCloseTo(points[index].y)
+    expect(start.x + Math.cos(angle) * length).toBeCloseTo(points[index + 1].x)
+    expect(start.y + Math.sin(angle) * length).toBeCloseTo(points[index + 1].y)
+  })
+})
