@@ -1,3 +1,4 @@
+import { SyntheticResearch } from './SyntheticResearch'
 import { SyntheticIncidents } from './SyntheticIncidents'
 import { SyntheticMonitoring } from './SyntheticMonitoring'
 import { useCallback, useEffect, useState } from 'react'
@@ -162,6 +163,7 @@ function Workspace({
   const [editor, setEditor] = useState<{ id: string | null } | null>(null)
   const [incidentsOpen, setIncidentsOpen] = useState(false)
   const [monitoringOpen, setMonitoringOpen] = useState(false)
+  const [researchOpen, setResearchOpen] = useState(false)
   const [healthItuesOpen, setHealthItuesOpen] = useState(false)
   const [educationOpen, setEducationOpen] = useState(false)
   const [instrumentOpen, setInstrumentOpen] = useState(false)
@@ -312,6 +314,11 @@ function Workspace({
             <button type="button" className="secondary" aria-expanded={healthItuesOpen} aria-controls="health-itues-review"
               onClick={() => setHealthItuesOpen(open => !open)}>{healthItuesOpen ? 'Tutup review Health-ITUES' : 'Review Health-ITUES'}</button>
             {healthItuesOpen && <HealthItuesReview key={session.token} session={session} onExpired={onExpired} />}
+            {import.meta.env.VITE_SYNTHETIC_RESEARCH === 'true' && <>
+              <button type="button" className="secondary" aria-expanded={researchOpen} aria-controls="synthetic-research"
+                onClick={() => setResearchOpen(open => !open)}>Luaran dan ekspor UAT sintetis</button>
+              {researchOpen && <SyntheticResearch key={session.token} session={session} onExpired={onExpired} />}
+            </>}
             {import.meta.env.VITE_SYNTHETIC_MONITORING === 'true' && <>
               <button type="button" className="secondary" aria-expanded={monitoringOpen}
                 onClick={() => setMonitoringOpen(open => !open)}>Monitoring simulasi UAT</button>

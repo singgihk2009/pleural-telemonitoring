@@ -1,0 +1,151 @@
+import {useEffect, useState, type FormEvent} from 'react'
+import {ApiError, downloadResearchCsv, errorMessage, request, type Session} from './api'
+
+type Outcome = {
+  participant_code: string
+  research_group: string
+  vas_day30_mm: number | null
+  readmission: 0 | 1 | null
+  readmission_date_wib: string | null
+  source: string | null
+}
+type Stats = {answered: number; missing: number; mean: string | null; interpretation: string | null}
+type Preview = {
+  participant_code: string
+  instrument_version: string
+  preview: {label: string; overall: Stats; subscales: (Stats & {label: string})[]}
+}
+type Page = {data: (Outcome | Preview)[]; meta: {current_page: number; last_page: number}}
+const datasets = {
+  participants: 'Peserta dan baseline',
+  daily: 'Asesmen Harian',
+  monitoring: 'Monitoring dan tindak lanjut sintetis',
+  'health-itues': 'Jawaban mentah Health-ITUES',
+  outcomes: 'Observasi luaran',
+}
+const sources: Record<string, string> = {
+  REKAM_MEDIS: 'Rekam medis sintetis',
+  LAPORAN_PASIEN_KELUARGA: 'Laporan pasien atau keluarga sintetis',
+  KONFIRMASI_FASILITAS: 'Konfirmasi fasilitas sintetis',
+}
+
+function StatsRow({stats}: {stats: Stats}) {
+  return <>{stats.answered} terisi, {stats.missing} kosong · {stats.mean === null ? 'Tidak ada skor' : `${stats.mean} · ${stats.interpretation}`}</>
+}
+
+export function SyntheticResearch({session, onExpired}: {session: Session; onExpired(): void}) {
+  const [section, setSection] = useState<'outcomes' | 'health-itues-preview'>('outcomes')
+  const [page, setPage] = useState(1)
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<Page | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [action, setAction] = useState('')
+  const [actionError, setActionError] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [readmission, setReadmission] = useState('')
+  const [dataset, setDataset] = useState('participants')
+
+  useEffect(() => {
+    const abort = new AbortController()
+    request<Page>(`/research/synthetic-data/${section}?page=${page}`, session.token, 'GET', undefined, abort.signal)
+      .then(value => { if (!abort.signal.aborted) setResult(value) })
+      .catch((err: unknown) => {
+        if (abort.signal.aborted) return
+        if (err instanceof ApiError && err.status === 401) onExpired()
+        else setLoadError(errorMessage(err))
+      })
+    return () => abort.abort()
+  }, [section, page, revision, session.token, onExpired])
+
+  function navigate(nextPage: number, nextSection = section) {
+    setResult(null)
+    setLoadError('')
+    setPage(nextPage)
+    setSection(nextSection)
+    setRevision(value => value + 1)
+  }
+
+  async function run(operation: () => Promise<void>, success: string) {
+    setBusy(true)
+    setAction('')
+    setActionError(false)
+    try {
+      await operation()
+      setAction(success)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) onExpired()
+      else {
+        setActionError(true)
+        setAction(err instanceof ApiError && err.status === 409 ? 'Luaran peserta sudah tercatat. Muat ulang untuk meninjau rekaman.' : errorMessage(err))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const vas = values.get('vas')
+    void run(async () => {
+      await request('/research/synthetic-data/outcomes', session.token, 'POST', {
+        participant_code: String(values.get('code') ?? '').trim(),
+        vas_day30_mm: vas === '' ? null : Number(vas),
+        readmission: readmission === '' ? null : readmission === 'yes',
+        readmission_date_wib: values.get('date') || null,
+        source: values.get('source'),
+      })
+      form.reset()
+      setReadmission('')
+      navigate(1)
+    }, 'Observasi sintetis disimpan.')
+  }
+
+  return <section className="form-section" id="synthetic-research" aria-labelledby="synthetic-research-heading">
+    <h2 id="synthetic-research-heading">Luaran dan ekspor UAT sintetis</h2>
+    <label>Dataset CSV<select value={dataset} onChange={event => setDataset(event.target.value)}>
+      {Object.entries(datasets).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    <button type="button" className="secondary" disabled={busy} onClick={() =>
+      void run(() => downloadResearchCsv(dataset, session.token), 'Unduhan CSV disiapkan.')
+    }>Unduh CSV</button>
+    {action && <p role={actionError ? 'alert' : 'status'}>{action}</p>}
+    <div>
+      <button type="button" className="secondary" aria-pressed={section === 'outcomes'} onClick={() => navigate(1, 'outcomes')}>Observasi luaran</button>
+      <button type="button" className="secondary" aria-pressed={section === 'health-itues-preview'} onClick={() => navigate(1, 'health-itues-preview')}>Pratinjau simulasi Health-ITUES</button>
+    </div>
+    {section === 'outcomes' ? <form onSubmit={save}>
+      <h3>Catat observasi sintetis</h3>
+      <p>Gunakan kode peserta sintetis intervensi atau kontrol. Isi sedikitnya satu observasi. Entri tersimpan tidak dapat ditimpa melalui formulir ini.</p>
+      <label>Kode peserta<input name="code" required maxLength={32}/></label>
+      <label>VAS hari ke-30 (mm)<input name="vas" type="number" min={0} max={100} step={1}/></label>
+      <label>Rawat inap kembali<select value={readmission} onChange={event => setReadmission(event.target.value)}>
+        <option value="">Belum diketahui</option><option value="yes">Ya</option><option value="no">Tidak</option>
+      </select></label>
+      {readmission === 'yes' && <label>Tanggal rawat inap kembali (WIB)<input name="date" type="date"/></label>}
+      <label>Sumber observasi<select name="source" required defaultValue="">
+        <option value="" disabled>Pilih sumber</option>
+        {Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      <button type="submit" disabled={busy}>Simpan observasi sintetis</button>
+    </form> : <p><strong>SIMULASI UAT — BUKAN SKOR PENELITIAN FINAL</strong>. Rerata jawaban valid yang terisi, dibulatkan dua desimal dengan half-up. Respons kosong tidak memiliki skor.</p>}
+    {loadError ? <><p role="alert">{loadError}</p><button type="button" onClick={() => navigate(page)}>Coba lagi</button></>
+      : !result ? <p role="status">Memuat data…</p> : <>
+        {result.data.length === 0 && <p>Belum ada rekaman.</p>}
+        {result.data.map(row => 'preview' in row
+          ? <details key={row.participant_code}>
+            <summary>{row.participant_code} · {row.instrument_version} · <StatsRow stats={row.preview.overall}/></summary>
+            <dl>{row.preview.subscales.map(group => <div key={group.label}><dt>{group.label}</dt><dd><StatsRow stats={group}/></dd></div>)}</dl>
+          </details>
+          : <dl key={row.participant_code}>
+            <dt>Peserta</dt><dd>{row.participant_code} · {row.research_group}</dd>
+            <dt>VAS Hari 30</dt><dd>{row.vas_day30_mm ?? 'Belum diketahui'}</dd>
+            <dt>Rawat inap kembali</dt><dd>{row.readmission === null ? 'Belum diketahui' : row.readmission ? 'Ya' : 'Tidak'} {row.readmission_date_wib}</dd>
+            <dt>Sumber</dt><dd>{row.source ? sources[row.source] : 'Belum diketahui'}</dd>
+          </dl>)}
+        <button type="button" className="secondary" disabled={page === 1} onClick={() => navigate(page - 1)}>Halaman sebelumnya</button>
+        <button type="button" className="secondary" disabled={page >= result.meta.last_page} onClick={() => navigate(page + 1)}>Halaman berikutnya</button>
+      </>}
+  </section>
+}

@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
         $middleware->trimStrings(except: ['pin']);
         $middleware->append(AuditSecurityEvents::class);
         $middleware->alias(['principal.active' => EnsureActivePrincipal::class]);

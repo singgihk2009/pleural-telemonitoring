@@ -82,3 +82,19 @@ export function errorMessage(error: unknown): string {
   if (error.status === 401) return 'Sesi telah berakhir. Silakan masuk kembali.'
   return 'Layanan belum dapat memproses permintaan. Coba lagi nanti.'
 }
+
+export async function downloadResearchCsv(dataset: string, token: string): Promise<void> {
+  const response = await fetch(`${base}/research/synthetic-data/exports/${encodeURIComponent(dataset)}`, {
+    credentials: 'omit',
+    cache: 'no-store',
+    headers: {Accept: 'text/csv', Authorization: `Bearer ${token}`},
+  })
+  if (!response.ok) throw new ApiError(response.status)
+  if (!response.headers.get('Content-Type')?.startsWith('text/csv')) throw new Error('Unexpected response format')
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `telenapas-synthetic-${dataset}.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
