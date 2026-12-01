@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { AssessmentTrend } from './AssessmentTrend'
 import { ApiError, errorMessage, request, type Session } from './api'
 
 type Filters = { from: string; to: string; type: string }
 const empty: Filters = { from: '', to: '', type: '' }
-type Entry = {
+export type Entry = {
   id: string; date_wib: string; study_day: number; vas_mm: number; type?: string; calendar_policy?: 'discharge_v1' | 'procedure_v1';
   filled_by: string; received_at: string; device_created_at?: string; version: string | null;
   answers: { code: string; value: string; question_label?: string | null; answer_label?: string | null }[];
@@ -13,6 +14,7 @@ const wib = (value: string) => `${new Date(value).toLocaleString('id-ID', { time
 export function AssessmentHistory({ participantId, session, onExpired }: {
   participantId: string; session: Session; onExpired(): void
 }) {
+  const [showTrend, setShowTrend] = useState(false)
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
@@ -50,6 +52,10 @@ export function AssessmentHistory({ participantId, session, onExpired }: {
   }
   return <section className="form-section">
     <h3>Assessment pasien · hanya baca</h3>
+    <button type="button" className="secondary" aria-expanded={showTrend} onClick={() => setShowTrend(value => !value)}>
+      {showTrend ? 'Tutup tren VAS' : 'Lihat tren VAS 30 hari'}
+    </button>
+    {showTrend && <AssessmentTrend key={`${participantId}:${session.token}`} participantId={participantId} session={session} onExpired={onExpired} />}
     <button type="button" className="secondary" onClick={() => { setLoaded(null); setOpen(value => !value) }}>
       {open ? 'Tutup riwayat assessment' : 'Lihat riwayat assessment'}
     </button>

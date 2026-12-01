@@ -299,6 +299,43 @@ class DailyAssessmentTest extends TestCase
         $this->assertDatabaseCount('notification_deliveries', 0);
     }
 
+    public function test_trend_returns_all_thirty_discharge_days_without_mixing_provenance_or_repeats(): void
+    {
+        $setting = SyntheticDailyInstrument::create();
+        $participant = Participant::factory()->create(['tanggal_pulang' => '2026-11-06', 'tanggal_tindakan' => '2026-11-05', 'vas_baseline_mm' => 100]);
+        $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+        $patientToken = $this->token($patient);
+        $staffToken = $this->token($setting->approver);
+        $body = $this->body($setting);
+        $this->api($patientToken, 'POST', body: $body)->assertCreated();
+        foreach (range(2, 30) as $day) {
+            DailyEntry::factory()->create(['responden_id' => $participant->id,
+                'tanggal_wib' => $participant->tanggal_pulang->addDays($day)->toDateString(), 'vas_mm' => $day]);
+        }
+        DailyEntry::factory()->create(['responden_id' => $participant->id, 'tanggal_tindakan' => '2026-11-05', 'tanggal_wib' => '2026-11-06']);
+        DailyEntry::factory()->repeat()->create(['responden_id' => $participant->id, 'tanggal_wib' => '2026-11-07']);
+        DailyEntry::factory()->create();
+        $path = '/participants/'.$participant->id.'/assessments';
+        $trend = '?view=trend';
+        $this->api($patientToken, 'GET')->assertOk()->assertJsonCount(25, 'data')->assertJsonPath('meta.total', 32);
+        $this->api($patientToken, 'GET', '/patient/assessments?view=details&page=2')->assertOk()
+            ->assertJsonFragment(['answer_label' => $setting->nilai_json['questions'][0]['options'][0]['label']]);
+        $response = $this->api($patientToken, 'GET', '/patient/assessments'.$trend)->assertOk()->assertJsonCount(30, 'data')
+            ->assertJsonPath('meta', ['calendar_policy' => 'discharge_v1', 'date_wib' => '2026-11-07', 'study_day' => 1, 'vas_baseline_mm' => 100])
+            ->assertJsonPath('data.0.id', $body['submission_id'])
+            ->assertJsonPath('data.0.answers.0.question_label', $setting->nilai_json['questions'][0]['label'])
+            ->assertJsonPath('data.29.study_day', 30)->assertJsonMissingPath('data.0.device_created_at')
+            ->assertJsonMissingPath('data.0.answers.0.code');
+        $this->assertSame(range(1, 30), array_column($response->json('data'), 'study_day'));
+        $this->assertSame(['HARIAN'], array_values(array_unique(array_column($response->json('data'), 'type'))));
+        $this->assertSame(['discharge_v1'], array_values(array_unique(array_column($response->json('data'), 'calendar_policy'))));
+        $this->api($staffToken, 'GET', $path.$trend)->assertOk()->assertExactJson($response->json());
+        $this->assertDatabaseHas('audit_log', ['aksi' => 'privileged.access', 'entity_id' => $participant->id]);
+        $this->api($patientToken, 'GET', $path.$trend)->assertForbidden();
+        $setting->approver->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENILAI_HASIL']));
+        $this->api($staffToken, 'GET', $path.$trend)->assertForbidden();
+    }
+
     public function test_filters_validate_after_authorization_and_do_not_allow_scope_or_role_bypasses(): void
     {
         $setting = SyntheticDailyInstrument::create();

@@ -24,7 +24,7 @@ test('denial reveals no data and expiration invalidates the researcher session',
   vi.mocked(request).mockRejectedValueOnce(new ApiError(403))
   render(<AssessmentHistory participantId="SYNTHETIC" session={session} onExpired={onExpired} />)
   fireEvent.click(screen.getByRole('button', { name: 'Lihat riwayat assessment' }))
-  await screen.findByRole('alert'); expect(screen.queryByText(/VAS/)).toBeNull()
+  await screen.findByRole('alert'); expect(screen.queryByText(/VAS \d+ mm/)).toBeNull()
   vi.mocked(request).mockRejectedValueOnce(new ApiError(401))
   fireEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
   await waitFor(() => expect(onExpired).toHaveBeenCalled())
@@ -102,4 +102,24 @@ test('pagination retains filters and a mismatched echo cannot show broader obser
   fireEvent.click(screen.getByRole('button', { name: 'Muat ulang assessment' }))
   await screen.findByText(/Filter server belum terverifikasi/)
   expect(screen.queryByText(/VAS 99/)).toBeNull()
+})
+
+test('plots confirmed observations without bridging gaps and opens the selected day', async () => {
+  const entry = {id: 'TREND-A', date_wib: '2026-11-07', study_day: 1, vas_mm: 0,
+    filled_by: 'KELUARGA', answers: [{code: 'HIDDEN', question_label: 'Label historis', answer_label: 'Pilihan lama'}]}
+  vi.mocked(request).mockResolvedValue({
+    data: [entry, {...entry, id: 'TREND-B', date_wib: '2026-11-09', study_day: 3, vas_mm: 72}],
+    meta: {calendar_policy: 'discharge_v1', vas_baseline_mm: 100, study_day: 4, date_wib: '2026-11-10'},
+  })
+  const {container} = render(<AssessmentHistory participantId="SYNTHETIC" session={session} onExpired={onExpired} />)
+  fireEvent.click(screen.getByRole('button', {name: 'Lihat tren VAS 30 hari'}))
+  await screen.findByText('VAS 72 mm · Keluarga')
+  expect(container.querySelectorAll('.vas-point')).toHaveLength(2)
+  expect(container.querySelectorAll('.vas-segment')).toHaveLength(0)
+  expect(screen.getByRole('button', {name: 'Hari 2, Hari lalu tanpa isian'})).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', {name: 'Hari 4, Hari ini belum diisi'})).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('button', {name: 'Hari 1, Tersimpan di server, VAS 0 mm'}))
+  expect(screen.getByText('VAS 0 mm · Keluarga')).toBeTruthy()
+  expect(screen.getByText('Label historis: Pilihan lama')).toBeTruthy()
+  expect(request).toHaveBeenCalledWith('/participants/SYNTHETIC/assessments?view=trend', session.token, 'GET', undefined, expect.any(AbortSignal))
 })
