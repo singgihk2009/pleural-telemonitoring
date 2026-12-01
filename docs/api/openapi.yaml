@@ -1905,8 +1905,166 @@ paths:
         '401': *id005
         '403': *id006
         '429': *id007
+  /api/v1/research/synthetic-data/health-itues-preview:
+    get:
+      operationId: previewSyntheticHealthItues
+      summary: Review provisional Health-ITUES results for synthetic participants only
+      description: |
+        Requires isolated synthetic UAT and researcher access. Calculates the mean of available
+        valid answers at request time using the stored version's source-mapped items. Rounds
+        half-up to two decimals before interpretation. Empty sets have a null mean and
+        interpretation. These results are never stored or included in CSV files.
+      security: *id001
+      parameters: &pr29PageParam
+      - in: query
+        name: page
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Paginated synthetic-only preview
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data, meta]
+                properties:
+                  synthetic_uat: {const: true}
+                  meta: {$ref: '#/components/schemas/SyntheticCommunicationPage'}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [participant_code, instrument_version, preview]
+                      properties:
+                        participant_code: {type: string}
+                        instrument_version: {type: string}
+                        preview:
+                          type: object
+                          required: [label, method, interpretation_version, overall, subscales]
+                          properties:
+                            label: {const: 'SIMULASI UAT — BUKAN SKOR PENELITIAN FINAL'}
+                            method: {const: synthetic_available_mean_half_up_v1}
+                            interpretation_version: {type: string}
+                            overall: {$ref: '#/components/schemas/SyntheticHealthItuesStats'}
+                            subscales:
+                              type: array
+                              items:
+                                allOf:
+                                - {$ref: '#/components/schemas/SyntheticHealthItuesStats'}
+                                - type: object
+                                  required: [label]
+                                  properties:
+                                    label: {type: string}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT is unavailable.}
+        '429': *id007
+  /api/v1/research/synthetic-data/outcomes:
+    get:
+      operationId: listSyntheticOutcomes
+      summary: Review supported synthetic outcome observations in either study group
+      security: *id001
+      parameters: *pr29PageParam
+      responses:
+        '200':
+          description: Paginated observations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data, meta]
+                properties:
+                  synthetic_uat: {const: true}
+                  meta: {$ref: '#/components/schemas/SyntheticCommunicationPage'}
+                  data:
+                    type: array
+                    items: {$ref: '#/components/schemas/SyntheticOutcome'}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT is unavailable.}
+        '429': *id007
+    post:
+      operationId: recordSyntheticOutcome
+      summary: Record a synthetic VAS or readmission observation without deriving a clinical endpoint
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [participant_code, source]
+              properties:
+                participant_code: {type: string, maxLength: 32}
+                vas_day30_mm: {type: [integer, 'null'], minimum: 0, maximum: 100}
+                readmission: {type: [boolean, 'null']}
+                readmission_date_wib:
+                  type: [string, 'null']
+                  format: date
+                  description: No later than the current WIB date. Only allowed with readmission true.
+                source: {type: string, enum: [REKAM_MEDIS, LAPORAN_PASIEN_KELUARGA, KONFIRMASI_FASILITAS]}
+      responses:
+        '201':
+          description: An initial synthetic observation was recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [synthetic_uat, data]
+                properties:
+                  synthetic_uat: {const: true}
+                  data: {$ref: '#/components/schemas/SyntheticOutcome'}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT or an eligible synthetic participant is unavailable.}
+        '409': {description: An outcome observation already exists for this participant.}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': *id007
+  /api/v1/research/synthetic-data/exports/{dataset}:
+    get:
+      operationId: downloadSyntheticResearchCsv
+      summary: Download a fixed-field pseudonymous synthetic UAT CSV
+      description: Requires isolated synthetic UAT and researcher access. Audits the request. See the PR-29 data dictionary.
+      security: *id001
+      parameters:
+      - in: path
+        name: dataset
+        required: true
+        schema: {type: string, enum: [participants, daily, monitoring, health-itues, outcomes]}
+      responses:
+        '200':
+          description: CSV attachment with raw values and separated synthetic monitoring history. Contains no Health-ITUES calculated scores.
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+          content:
+            text/csv:
+              schema: {type: string}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT or the dataset is unavailable.}
+        '429': *id007
 components:
   schemas:
+    SyntheticHealthItuesStats:
+      type: object
+      required: [answered, missing, mean, interpretation]
+      properties:
+        answered: {type: integer, minimum: 0}
+        missing: {type: integer, minimum: 0}
+        mean: {type: [string, 'null'], pattern: '^[1-5]\.[0-9]{2}$'}
+        interpretation: {type: [string, 'null']}
+    SyntheticOutcome:
+      type: object
+      required: [participant_code, research_group, vas_day30_mm, readmission, readmission_date_wib, source, recorded_at_utc]
+      properties:
+        participant_code: {type: string}
+        research_group: {type: string, enum: [INTERVENSI, KONTROL]}
+        vas_day30_mm: {type: [integer, 'null'], minimum: 0, maximum: 100}
+        readmission: {type: [integer, 'null'], enum: [0, 1, null]}
+        readmission_date_wib: {type: [string, 'null'], format: date}
+        source: {type: [string, 'null'], enum: [REKAM_MEDIS, LAPORAN_PASIEN_KELUARGA, KONFIRMASI_FASILITAS, null]}
+        recorded_at_utc: {type: string, description: UTC database timestamp with microseconds}
     EducationReference:
       type: object
       required: [type, label]

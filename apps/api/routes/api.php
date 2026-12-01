@@ -12,6 +12,7 @@ use App\Http\Controllers\InstrumentPublicationController;
 use App\Http\Controllers\ParticipantController;
 use App\Http\Controllers\SyntheticCommunicationController;
 use App\Http\Controllers\SyntheticMonitoringController;
+use App\Http\Controllers\SyntheticResearchController;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +70,12 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
     Route::get('/patient/health-itues/status', [HealthItuesController::class, 'status'])->middleware('throttle:assessment');
     Route::post('/patient/health-itues/responses', [HealthItuesController::class, 'store'])->middleware('throttle:assessment');
     Route::get('/research/health-itues/responses', [HealthItuesController::class, 'responses'])->middleware('throttle:assessment');
+    Route::prefix('research/synthetic-data')->middleware('throttle:assessment')->group(function () {
+        Route::get('/health-itues-preview', [SyntheticResearchController::class, 'preview']);
+        Route::get('/outcomes', [SyntheticResearchController::class, 'outcomes']);
+        Route::post('/outcomes', [SyntheticResearchController::class, 'recordOutcome']);
+        Route::get('/exports/{dataset}', [SyntheticResearchController::class, 'export']);
+    });
     Route::get('/research/health-itues/instrument', [HealthItuesController::class, 'review'])->middleware('throttle:assessment');
     Route::get('/research/daily-instruments', [InstrumentPublicationController::class, 'index'])->middleware('throttle:assessment');
     Route::post('/research/daily-instruments/publish', [InstrumentPublicationController::class, 'publish'])->middleware('throttle:assessment');
