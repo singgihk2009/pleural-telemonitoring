@@ -7,6 +7,9 @@ use App\Education\EducationCatalog;
 use App\Models\AuditLog;
 use App\Models\ResearchRole;
 use App\Models\StaffUser;
+use App\Monitoring\ClinicalRuleV2;
+use App\Monitoring\MockWhatsAppProvider;
+use App\Monitoring\SyntheticWhatsAppOutbox;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -99,3 +102,13 @@ Artisan::command('telenapas:provision-synthetic-researcher', function () {
     }
     $this->info('Synthetic researcher ready.');
 })->purpose('Provision the fixed synthetic researcher using a password from standard input');
+
+Artisan::command('telenapas:drain-synthetic-whatsapp', function () {
+    if (! ClinicalRuleV2::enabled()) {
+        $this->error('Synthetic Clinical Rule V2 is required.');
+
+        return 1;
+    }
+    $count = app(SyntheticWhatsAppOutbox::class)->drain(app(MockWhatsAppProvider::class));
+    $this->info("Processed {$count} synthetic outbox entries.");
+})->purpose('Run one pass of the synthetic WhatsApp mock outbox');

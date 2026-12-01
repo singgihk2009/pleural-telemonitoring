@@ -28,7 +28,7 @@ final class ResearchPilot
     {
         if (! app()->environment('research') || config('research_pilot.enabled') !== true
             || config('app.debug') || ! config('app.key') || config('assessment.synthetic_uat') || config('assessment.synthetic_monitoring')
-            || config('communication.synthetic_enabled') || config('health_itues.collection_enabled')) {
+            || config('assessment.synthetic_clinical_v2') || config('communication.synthetic_enabled') || config('health_itues.collection_enabled')) {
             return false;
         }
         $db = DB::connection();

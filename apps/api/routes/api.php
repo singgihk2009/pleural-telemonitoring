@@ -15,6 +15,8 @@ use App\Http\Controllers\ResearchPilotExportController;
 use App\Http\Controllers\SyntheticCommunicationController;
 use App\Http\Controllers\SyntheticMonitoringController;
 use App\Http\Controllers\SyntheticResearchController;
+use App\Http\Controllers\SyntheticWhatsAppRecipientController;
+use App\Http\Controllers\SyntheticWhatsAppWebhookController;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +45,9 @@ Route::get('/synthetic-uat/profile', function () {
         ->header('Cache-Control', 'no-store');
 });
 
+Route::get('/webhooks/whatsapp', [SyntheticWhatsAppWebhookController::class, 'verify']);
+Route::post('/webhooks/whatsapp', [SyntheticWhatsAppWebhookController::class, 'receive']);
+
 Route::post('/auth/staff/login', [AuthController::class, 'staffLogin'])->middleware('throttle:staff-login')->name('auth.staff.login');
 Route::post('/auth/patient/login', [AuthController::class, 'patientLogin'])->middleware('throttle:patient-login')->name('auth.patient.login');
 
@@ -63,8 +68,12 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         Route::post('/research/synthetic-monitoring/escalations', [SyntheticMonitoringController::class, 'escalate']);
         Route::get('/patient/synthetic-monitoring', [SyntheticMonitoringController::class, 'patient']);
         Route::post('/patient/synthetic-monitoring/{case}/repeat', [SyntheticMonitoringController::class, 'repeat'])->whereUuid('case');
+        Route::get('/research/synthetic-whatsapp/recipients', [SyntheticWhatsAppRecipientController::class, 'index']);
+        Route::post('/research/synthetic-whatsapp/recipients/{staff}', [SyntheticWhatsAppRecipientController::class, 'store'])->whereNumber('staff');
         Route::get('/research/synthetic-monitoring', [SyntheticMonitoringController::class, 'dashboard']);
         Route::post('/research/synthetic-monitoring/missed', [SyntheticMonitoringController::class, 'missed']);
+        Route::post('/research/synthetic-monitoring/{case}/contact', [SyntheticMonitoringController::class, 'contact'])->whereUuid('case');
+        Route::post('/research/synthetic-monitoring/{case}/repeat-schedule', [SyntheticMonitoringController::class, 'scheduleRepeat'])->whereUuid('case');
         Route::post('/research/synthetic-monitoring/{case}/follow-up', [SyntheticMonitoringController::class, 'followUp'])->whereUuid('case');
     });
     Route::get('/patient/education', [EducationController::class, 'patientIndex']);

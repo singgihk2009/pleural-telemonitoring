@@ -10,6 +10,7 @@ use App\Models\DailyEntry;
 use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Models\SymptomOption;
+use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -45,7 +46,7 @@ class AssessmentController extends Controller
             'available' => (bool) $setting, 'can_submit' => (bool) ($eligible && ! $entry),
             'date_wib' => $today, 'study_day' => $day, 'calendar_policy' => DailyCalendar::DISCHARGE, 'submission_id' => (string) Str::uuid(),
             'questionnaire' => $setting ? $instruments->publicDefinition($setting) : null,
-            'submitted' => $entry ? $this->projection($entry) : null,
+            'submitted' => $entry ? $this->projection($entry, includeResult: true) : null,
         ]]);
     }
 
@@ -91,7 +92,7 @@ class AssessmentController extends Controller
                     abort_unless($existing->responden_id === $participant->id && $existing->submission_fingerprint !== null
                         && hash_equals($existing->submission_fingerprint, $fingerprint), 409, 'Submission identity already used.');
 
-                    return response()->json(['data' => $this->projection($existing, includeCalendar: isset($data['calendar_policy'])), 'replayed' => true]);
+                    return response()->json(['data' => $this->projection($existing, includeCalendar: isset($data['calendar_policy']), includeResult: true), 'replayed' => true]);
                 }
                 $setting = $instruments->current();
                 abort_unless($setting, 409, 'Assessment unavailable.');
@@ -132,7 +133,7 @@ class AssessmentController extends Controller
                 app(SyntheticMonitoring::class)->observe($entry, $participant, $setting);
                 app(SecurityAudit::class)->record($request, 'assessment.submitted', 'SUCCESS', $entry->id, 'daily_entry');
 
-                return response()->json(['data' => $this->projection($entry->fresh()), 'replayed' => false], 201);
+                return response()->json(['data' => $this->projection($entry->fresh(), includeResult: true), 'replayed' => false], 201);
             }, 3);
         } catch (QueryException $exception) {
             // Never report SQL bindings containing assessment values. Transaction already rolled back.
@@ -156,7 +157,7 @@ class AssessmentController extends Controller
             return $this->trend($query, $patient->participant);
         }
 
-        return $this->page($query, labels: ($filter['view'] ?? null) === 'details');
+        return $this->page($query, labels: ($filter['view'] ?? null) === 'details', includeResult: isset($filter['submission_id']));
     }
 
     public function researcherHistory(Request $request, Participant $participant): mixed
@@ -210,17 +211,23 @@ class AssessmentController extends Controller
         ]);
     }
 
-    private function page($query, ?array $filters = null, bool $labels = false): mixed
+    private function page($query, ?array $filters = null, bool $labels = false, bool $includeResult = false): mixed
     {
         $page = $query->with(['symptoms', 'assessmentSetting'])->orderByDesc('tanggal_wib')->orderByDesc('id')->paginate(25);
 
-        return response()->json(['data' => $page->getCollection()->map(fn ($entry) => $this->projection($entry, $labels || $filters !== null))->all(),
+        return response()->json(['data' => $page->getCollection()->map(fn ($entry) => $this->projection($entry, $labels || $filters !== null, includeResult: $includeResult))->all(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), ...($filters !== null ? ['filters' => $filters] : [])]]);
     }
 
-    private function projection(DailyEntry $entry, bool $historicalLabels = false, bool $includeCalendar = true): array
+    private function projection(DailyEntry $entry, bool $historicalLabels = false, bool $includeCalendar = true, bool $includeResult = false): array
     {
-        return ['id' => $entry->id, 'date_wib' => $entry->tanggal_wib->toDateString(), 'study_day' => $entry->hari_ke,
+        $result = $includeResult && ClinicalRuleV2::enabled()
+            ? DB::table('synthetic_monitoring_cases')->where('entry_id', $entry->id)
+                ->where('rule_version', ClinicalRuleV2::VERSION)->first(['level', 'rule_version'])
+            : null;
+
+        return ['id' => $entry->id,
+            ...($result ? ['clinical_result' => ['level' => $result->level, 'rule_version' => $result->rule_version, 'synthetic_uat' => true]] : []), 'date_wib' => $entry->tanggal_wib->toDateString(), 'study_day' => $entry->hari_ke,
             ...($includeCalendar ? ['calendar_policy' => $entry->tanggal_tindakan === null ? DailyCalendar::DISCHARGE : DailyCalendar::PROCEDURE] : []),
             'vas_mm' => $entry->vas_mm, 'type' => $entry->tipe, 'filled_by' => $entry->diisi_oleh,
             'received_at' => $entry->diterima_server_pada->toISOString(),

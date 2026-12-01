@@ -4,6 +4,10 @@ Rujukan halaman dan batas bukti dijelaskan di [register sumber](source-register.
 
 Klarifikasi lanjutan DA-01–04 memperbarui status D16-02–07 untuk instrumen harian. Semua butir tampil dan opsional. DA-02 menggantikan rekomendasi menyembunyikan Q04 pada isian mandiri. [Matriks terbaru](../daily-instrument/README.md).
 
+## CLN-02 — Pembaruan PR-33
+
+Developer meneruskan keputusan peneliti untuk memakai VAS absolut 0–39, 40–69 dan 70–100 pada klasifikasi harian. CLN-02 menggantikan penggunaan delta dan gejala pada rancangan V2. CLN-01 tetap tercatat sebagai riwayat. Screenshot F4 merupakan referensi visual. Identitas dokumen revisi dan bukti pengesahan formal masih perlu diverifikasi, sehingga PR-33 hanya mengaktifkan V2 di Synthetic UAT terisolasi. [Provenance, SOP tertunda, dan UAT](../../uat/PR-33.md)
+
 ## Provenance klarifikasi terbaru
 
 Pengembang meneruskan jawaban eksplisit peneliti dalam permintaan pembaruan PR #22. CAL-01 dan CLN-01 merujuk protokol hlm. 16–17. SRC-01 mengonfirmasi dokumen tersebut sebagai protokol final. HITU-02 menambah aturan pengisian pasien pada substansi 20 item yang sebelumnya dikonfirmasi melalui HITU-01. Catat klarifikasi ini sebagai bukti keputusan substansi. PDF, bukti etik dan izin rumah sakit, tanggal berlaku administratif serta rekaman jawaban asli masih perlu ditautkan dari arsip terkendali.

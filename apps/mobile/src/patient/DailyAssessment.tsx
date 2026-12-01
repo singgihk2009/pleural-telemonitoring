@@ -6,9 +6,10 @@ import { stateText, reasonText } from './offline/labels';
 import { useOfflineQueue } from './offline/context';
 import { usePatient } from './context';
 import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
+import { F4Result } from './F4Result';
 import { VasControl } from './VasControl';
 import { styles } from './theme';
-import { assessmentError, type Assessment, type AssessmentStatus, type Submission } from './assessment';
+import { clinicalResult, assessmentError, type Assessment, type AssessmentStatus, type Submission } from './assessment';
 
 export function DailyAssessment() {
   const patient = usePatient();
@@ -142,6 +143,16 @@ function DailyForm() {
   }
   const questionnaire = state?.questionnaire;
   const complete = filledBy !== null && questionnaire?.questions.every(q => !q.required || answers[q.code] !== undefined);
+  const classification = process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !process.env.EXPO_PUBLIC_RESEARCH_PILOT
+    ? clinicalResult((success ?? state?.submitted)?.clinical_result) : undefined;
+  if (visible && classification && !loading) {
+    return <F4Result result={classification} onDone={() => {
+      if (durable?.record?.state === 'SYNCED') {
+        void durable.discard(true).then(() => router.replace('/'));
+      } else router.replace('/');
+    }} />;
+  }
+
   return (
     <Frame title={success ? 'Terkirim' : step === 'vas' ? 'Isi harian' : step === 'confirm' ? 'Konfirmasi isian' : 'Gejala hari ini'}
       step="F3 · ISIAN HARIAN"

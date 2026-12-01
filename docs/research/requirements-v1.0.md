@@ -47,3 +47,7 @@ clinical decision system.
 
 Source attachment SHA-256: `811cc0d5a97def3888354b58b5e173036074acb6b80953310139d10f388bf522`.
 
+
+## Supplement PR-33 — Clinical Rule V2 and F4
+
+The developer relayed an updated researcher decision to classify a committed daily VAS using the inclusive bands above. Baseline, delta, symptoms and previous classifications have no role in V2. The published eight-item instrument remains optional and stores only observed answers. This supplement records the instruction and the supplied F4 visual reference. Formal approval artifacts, operational staffing and escalation procedures remain pending verification. The implementation is confined to the isolated Synthetic UAT profile. [Decision record and UAT](../uat/PR-33.md)

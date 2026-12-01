@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SyntheticWhatsAppRecipients } from './SyntheticWhatsAppRecipients'
 import { ApiError, request, type Session } from './api'
 
 const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
@@ -7,10 +8,12 @@ type Row = {
   id: string; level: string; step: number; state: string; participant_code: string; date_wib: string;
   instrument_version: string | null; rule_version: string; rules: string[]; deadline_at: string | null;
   vas: number | null; baseline: number | null; delta: number | null; sla_breached: boolean;
+  mock_deliveries?: { staff_id: number; status: string; attempts: number }[]; acknowledged_at?: string | null; contacted_at?: string | null; manual_repeat_at?: string | null;
+  study_day?: number | null; evaluated_at?: string; answers?: { code: string; value: string }[];
   escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
 }
-type Page = { synthetic_uat: boolean; data: Row[]; meta: { current_page: number; last_page: number } }
+type Page = { synthetic_uat: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
 const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
 const base = '/research/synthetic-monitoring'
 
@@ -22,8 +25,18 @@ function Deadline({ deadline, active, breached }: { deadline: string; active: bo
     return () => window.clearInterval(timer)
   }, [active])
   const minutes = Math.ceil((Date.parse(deadline) - now) / 60000)
-  return <p>Batas respons {stamp(deadline)} WIB{breached || (active && minutes <= 0)
+  return <p>Batas respons {stamp(deadline)} WIB{breached || (active && now > Date.parse(deadline))
     ? ' · Terlampaui' : active ? ` · ${minutes} menit tersisa` : ''}</p>
+}
+
+function RepeatSchedule({ disabled, onSchedule }: {disabled: boolean; onSchedule(due: string): void}) {
+  const [local, setLocal] = useState('')
+  const due = Date.parse(`${local}+07:00`)
+  return <div>
+    <label>Waktu VAS ulang simulasi (WIB)<input type="datetime-local" value={local} onChange={event => setLocal(event.target.value)} /></label>
+    <button type="button" className="secondary" disabled={disabled || !Number.isFinite(due)}
+      onClick={() => onSchedule(new Date(due).toISOString())}>Simpan jadwal manual</button>
+  </div>
 }
 
 export function SyntheticMonitoring({ session, onExpired }: { session: Session; onExpired(): void }) {
@@ -36,6 +49,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recipients, setRecipients] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams({ page: String(page) })
@@ -61,7 +75,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     try {
       const result = await request<{ synthetic_uat: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
       if (!result.synthetic_uat) throw new Error('Unexpected profile')
-      setNotice(result.created === undefined ? `Status simulasi ${result.state}.` : `${result.created} kejadian simulasi dicatat.`)
+      setNotice(result.state ? `Status simulasi ${result.state}.` : result.created === undefined ? 'Perubahan simulasi tersimpan.' : `${result.created} kejadian simulasi dicatat.`)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()
       else setNotice('Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
@@ -79,18 +93,36 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     <label>Status<select value={state} onChange={e => { invalidate(); setPage(1); setState(e.target.value) }}><option value="">Semua</option>{states.map(v => <option key={v}>{v}</option>)}</select></label>
     <label>Tanggal WIB<input type="date" value={date} onChange={e => { invalidate(); setPage(1); setDate(e.target.value) }} /></label>
     <button type="button" className="secondary" disabled={busy} onClick={() => { invalidate(); setReload(n => n + 1) }}>Muat ulang</button>
-    {results && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
-    {results && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
+    {results && !results.clinical_rule_v2 && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
+    {results && !results.clinical_rule_v2 && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
       onClick={() => { void update(base + '/escalations', {}) }}>Periksa eskalasi SLA simulasi</button>}
     {notice && <p role="status">{notice}</p>}
     {error ? <p role="alert">{error}</p> : !results ? <p>Memuat simulasi…</p> : <>
+      {results.clinical_rule_v2 && <>
+        <button type="button" className="secondary" aria-expanded={recipients} onClick={() => setRecipients(value => !value)}>Pengaturan penerima WhatsApp</button>
+        {recipients && <SyntheticWhatsAppRecipients session={session} onExpired={onExpired} />}
+      </>}
+      {results.v2_counts && <p>Semua assessment V2 · Hijau {results.v2_counts.HIJAU} · Kuning {results.v2_counts.KUNING} · Merah {results.v2_counts.MERAH}</p>}
       {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
       {results.data.map(row => <article key={row.id}>
         <h3>{row.participant_code} · {row.level} · {row.state}</h3>
         <p>{row.date_wib} WIB · {row.rule_version} · {row.instrument_version ?? 'Absensi'}</p>
         <p>VAS {row.vas ?? '—'} · Baseline {row.baseline ?? '—'} · Delta {row.delta ?? '—'}</p>
+        {row.evaluated_at && <p>Hari {row.study_day ?? '—'} · Evaluasi {stamp(row.evaluated_at)} WIB</p>}
+        {!!row.answers?.length && <ul>{row.answers.map(answer => <li key={answer.code}>{answer.code}: {answer.value}</li>)}</ul>}
         {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
-        {row.deadline_at && <Deadline deadline={row.deadline_at} active={row.step === 0} breached={row.sla_breached} />}
+        {row.mock_deliveries && row.level !== 'HIJAU' && <p>WhatsApp simulasi: {row.mock_deliveries.length
+          ? row.mock_deliveries.map(delivery => `Staf #${delivery.staff_id}: ${delivery.status} (${delivery.attempts} percobaan)`).join(', ')
+          : 'Tidak ada penerima berwenang'}</p>}
+        {row.acknowledged_at && <p>Konfirmasi {stamp(row.acknowledged_at)} WIB</p>}
+        {row.rule_version === 'CLINICAL-VAS-V2' && <>
+          {row.deadline_at && <Deadline deadline={row.deadline_at} active={!row.contacted_at} breached={row.sla_breached} />}
+          {row.contacted_at ? <p>Kontak pasien simulasi {stamp(row.contacted_at)} WIB</p> : row.level !== 'HIJAU' &&
+            <button type="button" className="secondary" disabled={busy} onClick={() => { void update(`${base}/${row.id}/contact`, {}) }}>Catat kontak pasien simulasi sekarang</button>}
+          {row.manual_repeat_at ? <p>Jadwal ulang manual {stamp(row.manual_repeat_at)} WIB</p> : row.level === 'KUNING' &&
+            <RepeatSchedule disabled={busy} onSchedule={dueAt => { void update(`${base}/${row.id}/repeat-schedule`, {due_at: dueAt}) }} />}
+        </>}
+        {row.rule_version !== 'CLINICAL-VAS-V2' && row.deadline_at && <Deadline deadline={row.deadline_at} active={row.step === 0} breached={row.sla_breached} />}
         {row.escalated_at && <p>Eskalasi simulasi {stamp(row.escalated_at)} WIB · {row.escalation_reason === 'SLA_EXPIRED_LATE_ACK'
           ? 'Konfirmasi terlambat' : 'SLA habis sebelum dikonfirmasi'}</p>}
         {row.reassessment && <p>VAS ulang {row.reassessment.vas} mm · {row.reassessment.level}</p>}

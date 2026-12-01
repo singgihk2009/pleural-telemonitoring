@@ -24,9 +24,36 @@ final class SyntheticMonitoring
             && $participant->kelompok === 'INTERVENSI';
     }
 
+    public static function pendingRepeat(string $participant): ?object
+    {
+        $query = DB::table('synthetic_monitoring_cases as c')->where('c.participant_id', $participant)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('synthetic_monitoring_repeats')->whereColumn('case_id', 'c.id'));
+        if (ClinicalRuleV2::enabled()) {
+            $query->join('synthetic_v2_repeat_schedules as s', 's.case_id', '=', 'c.id')
+                ->where('c.rule_version', ClinicalRuleV2::VERSION)->select('c.id', 's.due_at as repeat_at');
+        } else {
+            $query->whereNotNull('c.repeat_at')->select('c.id', 'c.repeat_at');
+        }
+
+        return $query->orderBy('repeat_at')->orderBy('c.id')->first();
+    }
+
     public function observe(DailyEntry $entry, Participant $participant, ResearchSetting $setting): void
     {
         if (! self::enabled() || ! self::isSynthetic($participant)) {
+            return;
+        }
+        if (ClinicalRuleV2::enabled()) {
+            $created = CarbonImmutable::now('UTC');
+            $level = ClinicalRuleV2::evaluate($entry->vas_mm);
+            $case = $this->insert($participant, [
+                'entry_id' => $entry->id, 'date_wib' => $entry->tanggal_wib->toDateString(),
+                'instrument_version' => $setting->versi, 'vas' => $entry->vas_mm,
+                'rule_version' => ClinicalRuleV2::VERSION,
+                'deadline_at' => $level === 'MERAH' ? $created->addMinutes(30)->toDateTimeString() : null,
+            ], $level, ['ABSOLUTE_VAS'], $created);
+            app(SyntheticWhatsAppOutbox::class)->stage($case, $participant, $level);
+
             return;
         }
         $options = SymptomOption::where('pengaturan_id', $setting->id)->get()->keyBy('id');
@@ -53,18 +80,21 @@ final class SyntheticMonitoring
         ], $result['level'], $result['rules'], $created);
     }
 
-    public function insert(Participant $participant, array $fields, string $level, array $rules, CarbonImmutable $created): void
+    public function insert(Participant $participant, array $fields, string $level, array $rules, CarbonImmutable $created): string
     {
         $minutes = match ($level) {
             'MERAH' => 30,
             'KUNING' => 120,
             default => null,
         };
+        $id = (string) Str::uuid();
         DB::table('synthetic_monitoring_cases')->insert($fields + [
-            'id' => (string) Str::uuid(), 'participant_id' => $participant->id, 'level' => $level,
+            'id' => $id, 'participant_id' => $participant->id, 'level' => $level,
             'rule_version' => RuleSet::VERSION, 'rules' => json_encode($rules, JSON_THROW_ON_ERROR),
             'created_at' => $created->utc()->toDateTimeString(),
             'deadline_at' => $minutes === null ? null : RuleSet::deadline($created, $minutes)->toDateTimeString(),
         ]);
+
+        return $id;
     }
 }
