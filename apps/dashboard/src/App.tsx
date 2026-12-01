@@ -1,3 +1,4 @@
+import { ResearchPilotDownloads } from './ResearchPilotDownloads'
 import { SyntheticResearch } from './SyntheticResearch'
 import { SyntheticIncidents } from './SyntheticIncidents'
 import { SyntheticMonitoring } from './SyntheticMonitoring'
@@ -314,6 +315,8 @@ function Workspace({
             <button type="button" className="secondary" aria-expanded={healthItuesOpen} aria-controls="health-itues-review"
               onClick={() => setHealthItuesOpen(open => !open)}>{healthItuesOpen ? 'Tutup review Health-ITUES' : 'Review Health-ITUES'}</button>
             {healthItuesOpen && <HealthItuesReview key={session.token} session={session} onExpired={onExpired} />}
+            {import.meta.env.VITE_RESEARCH_PILOT_EXPORT === 'true' &&
+              <ResearchPilotDownloads key={session.token} session={session} onExpired={onExpired} />}
             {import.meta.env.VITE_SYNTHETIC_RESEARCH === 'true' && <>
               <button type="button" className="secondary" aria-expanded={researchOpen} aria-controls="synthetic-research"
                 onClick={() => setResearchOpen(open => !open)}>Luaran dan ekspor UAT sintetis</button>

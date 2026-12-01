@@ -37,6 +37,23 @@
       "android": {
         "buildType": "apk"
       }
+    },
+    "research-pilot": {
+      "distribution": "internal",
+      "developmentClient": false,
+      "environment": "preview",
+      "node": "24.19.0",
+      "pnpm": "10.28.2",
+      "corepack": false,
+      "credentialsSource": "remote",
+      "env": {
+        "APP_VARIANT": "research-pilot",
+        "EXPO_PUBLIC_RESEARCH_PILOT": "true",
+        "EXPO_PUBLIC_API_BASE_URL": "https://telenapas.sintaraniapp.net/api/v1"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   }
 }

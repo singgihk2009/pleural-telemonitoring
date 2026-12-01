@@ -111,6 +111,23 @@ test('release UAT does not send a restored token to an incompatible API', async 
   }
 });
 
+test('research pilot fails closed before exchanging credentials on a synthetic backend', async () => {
+  process.env.EXPO_PUBLIC_RESEARCH_PILOT = 'true';
+  try {
+    mockFetch.mockResolvedValueOnce(reply({ profile: 'TELENAPAS_SYNTHETIC_UAT', health_itues: true }));
+    await renderRouter(routes, { initialUrl: '/' });
+    await screen.findByText('Selamat datang');
+    await enter();
+    expect(await screen.findByText('API pilot penelitian belum aktif.')).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][0]).toContain('/research-pilot/profile');
+    expect(mockFetch.mock.calls[0][1].headers['X-TeleNapas-Mode']).toBe('research-pilot');
+    expect(mockFetch.mock.calls[0][1].body).toBeUndefined();
+  } finally {
+    delete process.env.EXPO_PUBLIC_RESEARCH_PILOT;
+  }
+});
+
 test('invalid PIN never reaches the server', async () => {
   await renderRouter(routes, { initialUrl: '/' });
   await screen.findByText('Selamat datang');

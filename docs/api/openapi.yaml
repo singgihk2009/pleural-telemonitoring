@@ -2044,6 +2044,42 @@ paths:
         '403': *id006
         '404': {description: Synthetic UAT or the dataset is unavailable.}
         '429': *id007
+  /api/v1/research-pilot/profile:
+    get:
+      operationId: researchPilotProfile
+      summary: Verify the separately approved research pilot API
+      responses:
+        '200':
+          description: Dedicated pilot is enabled and connected to its required database.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile]
+                properties:
+                  profile: {const: TELENAPAS_RESEARCH_PILOT}
+        '404': {description: This API is outside the research pilot.}
+        '503': {description: 'Pilot is disabled, unavailable or misconfigured.'}
+  /api/v1/research/pilot/exports/{dataset}:
+    get:
+      operationId: researchPilotCsv
+      summary: Authorized and audited pseudonymous pilot export
+      security: *id001
+      parameters:
+      - name: dataset
+        in: path
+        required: true
+        schema: {type: string, enum: [participants, daily]}
+      responses:
+        '200':
+          description: Raw UTF-8 CSV. No contact details or scoring.
+          content:
+            text/csv:
+              schema: {type: string}
+        '401': *id005
+        '403': *id006
+        '404': {description: Research export is disabled or the dataset is unavailable.}
+        '503': {description: Pilot is disabled or misconfigured.}
 components:
   schemas:
     SyntheticHealthItuesStats:

@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 
 final class SyntheticUatPublication
 {
+    public const DATABASE = 'telenapas_synthetic_uat_test';
+
     private const PREFIX = 'SYNTHETIC-UAT';
 
     private const REFERENCE = 'SYNTHETIC-UAT-TECHNICAL-ONLY';
@@ -15,7 +17,7 @@ final class SyntheticUatPublication
         return app()->environment('uat')
             && config('assessment.synthetic_uat') === true
             && DB::connection()->getDriverName() === 'mysql'
-            && DB::connection()->getDatabaseName() === 'telenapas_synthetic_uat_test';
+            && DB::connection()->getDatabaseName() === self::DATABASE;
     }
 
     public static function allows(string $version, ?string $reference, array $questionCodes): bool

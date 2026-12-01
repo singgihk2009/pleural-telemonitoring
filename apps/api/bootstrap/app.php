@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuditSecurityEvents;
 use App\Http\Middleware\EnsureActivePrincipal;
+use App\Http\Middleware\EnsureResearchRelease;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
+        $middleware->api(prepend: [EnsureResearchRelease::class]);
         $middleware->trimStrings(except: ['pin']);
         $middleware->append(AuditSecurityEvents::class);
         $middleware->alias(['principal.active' => EnsureActivePrincipal::class]);

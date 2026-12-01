@@ -258,7 +258,9 @@ export function ContactScreen() {
   const { session } = usePatient();
   if (!session || !process.env.EXPO_PUBLIC_SYNTHETIC_UAT) {
     return <Frame title="Hubungi perawat" step="BANTUAN">
-      <Copy>Gunakan kontak yang diberikan saat orientasi. Direktori UAT tersedia setelah masuk melalui APK sintetis.</Copy>
+      <Copy>{process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true'
+        ? 'Gunakan kontak tim penelitian yang diberikan saat orientasi.'
+        : 'Gunakan kontak yang diberikan saat orientasi. Direktori UAT tersedia setelah masuk melalui APK sintetis.'}</Copy>
     </Frame>;
   }
   return <Protected final><ContactDirectory key={session.token} /></Protected>;
@@ -277,7 +279,11 @@ export function EducationScreen() {
 }
 export function EventScreen() {
   const { session } = usePatient();
-  return <Protected final><IncidentReports key={session?.token} /></Protected>;
+  return <Protected final>
+    {process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true' ? <Frame title="Lapor kejadian" step="BANTUAN">
+      <Copy>Pelaporan kejadian di aplikasi belum tersedia untuk pilot. Gunakan kontak tim penelitian yang diberikan saat orientasi.</Copy>
+    </Frame> : <IncidentReports key={session?.token} />}
+  </Protected>;
 }
 export function FinalScreen() {
   const { session } = usePatient();

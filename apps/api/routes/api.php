@@ -1,5 +1,6 @@
 <?php
 
+use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
 use App\Http\Controllers\AccessGrantController;
 use App\Http\Controllers\AssessmentController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\HealthItuesController;
 use App\Http\Controllers\InstrumentPublicationController;
 use App\Http\Controllers\ParticipantController;
+use App\Http\Controllers\ResearchPilotExportController;
 use App\Http\Controllers\SyntheticCommunicationController;
 use App\Http\Controllers\SyntheticMonitoringController;
 use App\Http\Controllers\SyntheticResearchController;
@@ -25,6 +27,12 @@ Route::get('/health', function () {
     }
 
     return response()->json(['status' => 'ok', 'database' => 'connected']);
+});
+
+Route::get('/research-pilot/profile', function () {
+    abort_unless(ResearchPilot::configured(), 404);
+
+    return response()->json(['profile' => 'TELENAPAS_RESEARCH_PILOT'])->header('Cache-Control', 'no-store');
 });
 
 Route::get('/synthetic-uat/profile', function () {
@@ -70,6 +78,8 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
     Route::get('/patient/health-itues/status', [HealthItuesController::class, 'status'])->middleware('throttle:assessment');
     Route::post('/patient/health-itues/responses', [HealthItuesController::class, 'store'])->middleware('throttle:assessment');
     Route::get('/research/health-itues/responses', [HealthItuesController::class, 'responses'])->middleware('throttle:assessment');
+    Route::get('/research/pilot/exports/{dataset}', ResearchPilotExportController::class)
+        ->whereIn('dataset', ['participants', 'daily'])->middleware('throttle:assessment');
     Route::prefix('research/synthetic-data')->middleware('throttle:assessment')->group(function () {
         Route::get('/health-itues-preview', [SyntheticResearchController::class, 'preview']);
         Route::get('/outcomes', [SyntheticResearchController::class, 'outcomes']);

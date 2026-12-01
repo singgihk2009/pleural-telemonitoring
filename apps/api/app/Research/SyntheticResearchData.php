@@ -59,9 +59,7 @@ final class SyntheticResearchData
     public function rows(string $dataset): iterable
     {
         return match ($dataset) {
-            'participants' => self::participants()->select('id', 'kode', 'kelompok', 'vas_baseline_mm')->lazyById()
-                ->map(fn ($p) => [$p->kode, $p->kelompok, $p->vas_baseline_mm]),
-            'daily' => $this->daily(),
+            'participants', 'daily' => $this->rawRows($dataset, self::participants()),
             'monitoring' => $this->monitoring(),
             'health-itues' => self::responses()->lazyById(column: 'r.submission_id', alias: 'submission_id')
                 ->map(function ($row) {
@@ -78,9 +76,18 @@ final class SyntheticResearchData
         };
     }
 
-    private function daily(): iterable
+    public function rawRows(string $dataset, Builder $participants): iterable
     {
-        return DailyEntry::query()->whereIn('responden_id', self::participants()->select('id'))->where('tipe', 'HARIAN')
+        return match ($dataset) {
+            'participants' => $participants->select('id', 'kode', 'kelompok', 'vas_baseline_mm')->lazyById()
+                ->map(fn ($p) => [$p->kode, $p->kelompok, $p->vas_baseline_mm]),
+            'daily' => $this->daily($participants),
+        };
+    }
+
+    private function daily(Builder $participants): iterable
+    {
+        return DailyEntry::query()->whereIn('responden_id', $participants->select('id'))->where('tipe', 'HARIAN')
             ->with(['participant:id,kode,kelompok,vas_baseline_mm', 'symptoms:entri_id,kode_gejala,jawaban', 'assessmentSetting:id,versi,nilai_json'])
             ->lazyById(250)->map(function (DailyEntry $entry) {
                 $answers = $entry->symptoms->pluck('jawaban', 'kode_gejala')->sortKeys()->all();
