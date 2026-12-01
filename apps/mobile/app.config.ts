@@ -4,21 +4,22 @@ import { withAndroidManifest, withDangerousMod } from 'expo/config-plugins';
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = process.env.APP_VARIANT;
   if (!variant) return config as ExpoConfig;
-  const legacy = variant === 'uat';
+  const release = variant === 'uat';
   const local = variant === 'synthetic-local';
-  if (!legacy && !local && variant !== 'synthetic-uat') throw new Error('Unsupported APP_VARIANT');
+  if (!release && !local && variant !== 'synthetic-uat') throw new Error('Unsupported APP_VARIANT');
   const endpoint = process.env.EXPO_PUBLIC_API_BASE_URL;
-  const expected = legacy ? 'https://telenapas.sintaraniapp.net/api/v1'
+  const expected = release ? 'https://telenapas.sintaraniapp.net/api/v1'
     : local ? 'http://127.0.0.1:18026/api/v1' : 'https://uat-telenapas.sintaraniapp.net/api/v1';
-  if (endpoint !== expected || (!legacy && process.env.EXPO_PUBLIC_SYNTHETIC_UAT !== (local ? 'local' : 'remote'))) {
+  const mode = release ? 'release' : local ? 'local' : 'remote';
+  if (endpoint !== expected || process.env.EXPO_PUBLIC_SYNTHETIC_UAT !== mode) {
     throw new Error('The selected UAT variant requires its isolated API configuration');
   }
-  const packageSuffix = legacy ? 'uat' : local ? 'synthetic.local' : 'synthetic.uat';
+  const packageSuffix = release ? 'uat' : local ? 'synthetic.local' : 'synthetic.uat';
   const app: ExpoConfig = {
     ...config,
-    name: legacy ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
+    name: release ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
     slug: config.slug ?? 'pleural-telemonitoring',
-    scheme: legacy ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
+    scheme: release ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
     android: {
       ...config.android,
       package: `id.telenapas.patient.${packageSuffix}`,

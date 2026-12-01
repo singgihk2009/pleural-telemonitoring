@@ -4,6 +4,8 @@ This prepares an internal, signed **release APK**, not an AAB, Expo Go session,
 development client, Play Store submission or deployment. **This change does not
 start a cloud build. Obtain explicit approval before the build command below.**
 
+For the December integrated release, use the [PR-30 runbook](../uat/pr30/runbook.md).
+
 ## Configuration
 
 | Setting | UAT value |
@@ -30,10 +32,10 @@ template; network and SecureStore capabilities are retained. With no `APP_VARIAN
 the original application ID/name/scheme remain unchanged. UAT and the original
 app can coexist with separate Android sandboxes and SecureStore records.
 An unknown variant, or UAT with a missing/different API URL, fails configuration.
-No patient/session, navigation, clinical or API code is changed.
+The PR-30 APK checks the isolated synthetic API profile before login or session recovery.
 
-The profile supplies `APP_VARIANT=uat` and the existing
-`EXPO_PUBLIC_API_BASE_URL`. Both are non-secret build inputs. The API URL is
+The profile supplies `APP_VARIANT=uat`, `EXPO_PUBLIC_SYNTHETIC_UAT=release`, and the existing
+`EXPO_PUBLIC_API_BASE_URL`. These build inputs are public. The API URL is
 compiled into the JS bundle: changing it requires rebuilding this APK. Do not
 put credentials, PINs, bearer tokens, database variables or private keys in Expo
 public variables, app config, `extra`, assets or source files. Users enter their
@@ -76,7 +78,7 @@ typecheck and all 40 existing mobile tests PASS.
    relink a project unless a metadata change is separately approved.
 3. Confirm the approved `preview` EAS environment contains no conflicting
    variant/API settings or application secrets. Do not upload a server `.env` or
-   set secrets as `EXPO_PUBLIC_*`. This profile needs only the two public values
+   set secrets as `EXPO_PUBLIC_*`. This profile needs only the public values
    above, already in `eas.json`.
 4. An authorized EAS Android signing keystore for **the UAT application ID**.
    Select/create it through the approved EAS credential workflow; never commit
@@ -108,6 +110,7 @@ corepack pnpm typecheck
 corepack pnpm --filter @pleural/mobile test
 cd apps/mobile
 export APP_VARIANT=uat
+export EXPO_PUBLIC_SYNTHETIC_UAT=release
 export EXPO_PUBLIC_API_BASE_URL=https://telenapas.sintaraniapp.net/api/v1
 npx expo config --type public
 npx expo install --check

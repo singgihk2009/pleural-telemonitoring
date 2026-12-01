@@ -167,7 +167,8 @@ Profil yang ada adalah `uat`, package `id.telenapas.patient.uat`, scheme
 
 ```bash
 cd apps/mobile
-APP_VARIANT=uat EXPO_PUBLIC_API_BASE_URL=https://telenapas.sintaraniapp.net/api/v1 \
+APP_VARIANT=uat EXPO_PUBLIC_SYNTHETIC_UAT=release \
+  EXPO_PUBLIC_API_BASE_URL=https://telenapas.sintaraniapp.net/api/v1 \
   corepack pnpm exec expo config --type public
 # Setelah otorisasi terpisah atas proyek, signing, kuota dan audience:
 npx eas-cli@latest build --platform android --profile uat

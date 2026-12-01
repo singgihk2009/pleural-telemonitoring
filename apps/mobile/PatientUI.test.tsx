@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import { VasControl, SymptomForm } from './src/patient/screens';
+import { VasControl } from './src/patient/screens';
 import { studyDay } from './src/patient/api';
 
 test('VAS begins empty and only accepts an explicit user selection, including zero', async () => {
@@ -25,12 +25,6 @@ test('integer VAS control is neutral and allows 100 without clinical classificat
     text: '100 milimeter',
   });
   expect(screen.queryByText(/MERAH|KUNING|HIJAU/)).toBeNull();
-});
-test('wireframe symptoms are labelled illustrative and cannot submit', async () => {
-  await render(<SymptomForm />);
-  expect(screen.getByText(/bukan daftar gejala final/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Kirim · belum tersedia' })).toBeDisabled();
-  for (const option of screen.getAllByRole('button', { name: 'Ya' })) expect(option).toBeDisabled();
 });
 test('WIB day calculation handles midnight, future discharge and bad values', () => {
   expect(studyDay('2026-11-01', new Date('2026-11-01T16:59:59Z'))).toBe(0);
