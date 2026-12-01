@@ -84,7 +84,7 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
         <section className="form-section"><h3>Dasar dokumen dan keputusan yang masih diperlukan</h3>
           <p role="status">{reviewOnly?'DO-NOT-PUBLISH · Hanya untuk review':review?'Siap ditinjau untuk publikasi eksplisit':receipt?'Versi tercatat; lihat tanda terima server':'Menunggu kelengkapan/persetujuan'}</p>
           <p>Periksa keputusan peneliti, sumber setiap pertanyaan dan persetujuan versi sebelum publikasi. Paket DO-NOT-PUBLISH dapat ditinjau di sini.</p>
-          <p>Klarifikasi terbaru menetapkan delapan pertanyaan opsional. Aturan tampil Q04 saat pasien mengisi mandiri masih perlu dikonfirmasi.</p>
+          <p>Delapan pertanyaan tampil dan opsional. Q04 dapat dijawab oleh pasien atau keluarga, termasuk dari pengamatan keluarga sendiri.</p>
           <p>Proposal asli belum tersedia. Health-ITUES, delta VAS, klasifikasi, pengingat dan notifikasi tidak termasuk publikasi ini. Gunakan matriks docs/research/instrument-traceability-pr15.md untuk review peneliti.</p>
         </section>
         <fieldset disabled={busy||uncertain}><legend>Paket definisi yang sudah ditinjau</legend>

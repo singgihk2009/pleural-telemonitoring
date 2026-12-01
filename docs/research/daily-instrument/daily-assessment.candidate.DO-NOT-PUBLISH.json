@@ -138,7 +138,7 @@
     "instrument": "TN-RDR-001 hlm. 3 Lampiran A dilaporkan pada PR #20; wording, urutan, pilihan dan kode dari kandidat PR #20 dipertahankan. Lihat register keputusan DA-01 dan DA-03. DOCX asli belum diperiksa.",
     "vas": "Kontrol VAS existing 0–100 mm terpisah dari delapan pertanyaan. Verifikasi instruksi resmi dan bukti versi sebelum publikasi.",
     "schedule": "CAL-01 dan PR #23: discharge_v1, Asia/Jakarta, hari 1–30, same_day_only sesuai kontrak existing.",
-    "validation": "DO-NOT-PUBLISH. Konflik applicability Q04 belum ditutup. Verifikasi bukti sumber, referensi persetujuan aktual dan waktu berlaku sebelum membuat versi rilis.",
+    "validation": "DO-NOT-PUBLISH. Q04 dikonfirmasi tampil bagi pasien dan keluarga serta opsional. Verifikasi bukti sumber, referensi persetujuan aktual dan waktu berlaku sebelum membuat versi rilis.",
     "questions": {
       "Q01": {
         "definition": "Ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q01. ",
@@ -166,8 +166,8 @@
         }
       },
       "Q04": {
-        "definition": "TN-RDR-001 hlm. 3–4 Lampiran A/B menurut PR #20. Tetap ada di katalog. Apakah tetap tersembunyi saat pasien mengisi mandiri belum dikonfirmasi. Kandidat ini hanya untuk review.",
-        "required": "DA-01, klarifikasi terbaru peneliti yang diteruskan developer. Semua delapan item opsional.",
+        "definition": "Wording dan opsi: TN-RDR-001 hlm. 3 Lampiran A menurut PR #20. DA-02/D16-04: klarifikasi peneliti yang diteruskan developer pada pembaruan PR #24 menggantikan rekomendasi sembunyi pada Lampiran B. Q04 selalu tampil, termasuk saat pasien mandiri. Pasien dan keluarga boleh menjawab, termasuk dari observasi keluarga sendiri.",
+        "required": "DA-02/D16-04 dan DA-01 pada klarifikasi PR #24: Q04 opsional bagi pasien dan keluarga; jawaban boleh kosong.",
         "options": {
           "NO": "Pilihan Tidak pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q04.",
           "YES": "Pilihan Ya pada ringkasan TN-RDR-001 hlm. 3 Lampiran A, baris Q04."

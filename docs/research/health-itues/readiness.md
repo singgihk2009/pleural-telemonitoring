@@ -5,10 +5,10 @@
 | ID | Status | Keputusan atau bukti yang dibutuhkan |
 |---|---|---|
 | HITU-01 | Substansi dikonfirmasi | RDR-04 bagian 1–2, 20 pernyataan dalam empat subskala. Empat screenshot dirujuk; file asli belum diterima untuk pencocokan. Persetujuan disampaikan oleh developer. |
-| HITU-02 | Terbuka | Target responden dan pihak yang boleh mengisi. S01, S03, S04 dan S13 menyebut pekerjaan atau pemberian layanan. Konfirmasi juga apakah `[Sistem/Aplikasi]` tetap literal. |
-| HITU-03 | Terbuka | Label pilihan, kode mesin, urutan, wajib/opsional, nilai kosong dan apakah pengisian parsial diterima. |
-| HITU-04 | Terbuka | Rumus total/subskala, item terbalik bila ada, aturan missing, interpretasi dan referensi validasi yang berlaku. |
-| HITU-05 | Terbuka | Jendela buka/tutup, zona waktu, kelayakan, pengiriman ulang/koreksi, identitas versi publikasi dan referensi persetujuan tertulis. |
+| HITU-02 | Dikonfirmasi | Target responden adalah pasien. Pertahankan semua 20 pernyataan asli, termasuk placeholder literal pada versi yang dikonfirmasi. |
+| HITU-03 | Dikonfirmasi | Seluruh item tampil dan opsional. Simpan integer 1–5 atau null untuk jawaban kosong. [Label jawaban](../pr22/outcomes-health-itues.md#health-itues). |
+| HITU-04 | Sebagian dikonfirmasi | [Band interpretasi peneliti](../pr22/outcomes-health-itues.md#referensi-interpretasi-peneliti) dicatat melalui klarifikasi PR #24. Rumus total/subskala, reverse scoring, minimum valid, pembulatan dan aturan missing untuk skor tetap terbuka. |
+| HITU-05 | Sebagian dikonfirmasi | Klarifikasi PR #24 menetapkan buka mulai Hari 30 setelah tanggal pulang. Tanggal tutup, pengiriman ulang/koreksi, dan bukti otorisasi versi tetap terbuka. |
 | HITU-06 | Terbuka | Otorisasi penyimpanan dan ekspor respons, relasi identitas berdasarkan target, pseudonim, variabel ekspor, penerima, retensi dan audit. |
 
 Bukti isi tidak menetapkan validasi ilmiah independen. Outcome klinis,
@@ -35,8 +35,7 @@ responden, jendela/versi, kode dan jenis nilai terhadap definisi immutable.
 Gunakan UUID yang sama untuk retry payload identik, tolak perubahan payload
 pada UUID itu, dan tulis respons serta audit dalam satu transaksi. Aturan satu
 respons per orang atau koreksi menunggu HITU-05. Untuk ekspor, kontrak awal
-memisahkan metadata versi dari jawaban mentah per kode; pseudonim, kolom kosong,
-skor, dan akses pengekspor menunggu HITU-03/04/06. Endpoint kirim dan ekspor
+memisahkan metadata versi dari jawaban mentah per kode; pseudonim, skor, dan akses pengekspor menunggu HITU-04/06. Pertahankan null untuk jawaban kosong. Endpoint kirim dan ekspor
 jawaban belum dibuka.
 
 ## UAT sintetis

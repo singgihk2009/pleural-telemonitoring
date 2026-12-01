@@ -208,34 +208,35 @@ class InstrumentPublicationTest extends TestCase
         $this->callApi($this->staff(), 'POST', $definition)->assertCreated();
         $this->travel(61)->seconds();
 
-        foreach ([0, 2, 8] as $count) {
+        foreach ([[0, 'PASIEN'], [4, 'PASIEN'], [4, 'KELUARGA'], [8, 'KELUARGA']] as [$count, $author]) {
             $patient = PatientCredential::factory()->create(['responden_id' => Participant::factory()->create([
                 'tanggal_pulang' => now('Asia/Jakarta')->subDay()->toDateString(),
             ])->id]);
             $status = $this->callApi($patient, 'GET', path: '/patient/assessments/status')->assertOk()
                 ->assertJsonPath('data.study_day', 1)->assertJsonCount(8, 'data.questionnaire.questions')
+                ->assertJsonPath('data.questionnaire.questions.3.code', 'SYNTHETIC_Q04')
                 ->assertJsonPath('data.questionnaire.questions.6.code', 'SYNTHETIC_Q07')->json('data');
             $questions = $status['questionnaire']['questions'];
             $this->assertSame(array_fill(0, 8, false), array_column($questions, 'required'));
             $this->assertSame(['Tidak', 'Ringan-sedang', 'Hebat'], array_column($questions[1]['options'], 'label'));
             $answers = array_map(fn ($question) => ['code' => $question['code'], 'option_id' => end($question['options'])['id']], array_slice($questions, 0, $count));
-            $author = $count === 0 ? 'PASIEN' : 'KELUARGA';
             $body = ['submission_id' => $status['submission_id'], 'version' => $status['questionnaire']['version'],
                 'date_wib' => $status['date_wib'], 'calendar_policy' => $status['calendar_policy'], 'study_day' => 1,
                 'vas_mm' => 40, 'filled_by' => $author, 'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'), 'answers' => $answers];
-            if ($count === 2) {
+            if ($count === 4) {
                 $invalid = $body;
                 $invalid['answers'][1]['option_id'] = $answers[0]['option_id'];
                 $this->callApi($patient, 'POST', $invalid, '/patient/assessments')->assertUnprocessable();
             }
             $this->callApi($patient, 'POST', $body, '/patient/assessments')->assertCreated()
                 ->assertJsonPath('data.filled_by', $author)->assertJsonCount($count, 'data.answers');
-            if ($count === 2) {
+            if ($count === 4) {
+                $this->assertDatabaseHas('jawaban_gejala', ['entri_id' => $body['submission_id'], 'kode_gejala' => 'SYNTHETIC_Q04', 'jawaban' => 'YES']);
                 $this->assertDatabaseMissing('jawaban_gejala', ['entri_id' => $body['submission_id'], 'kode_gejala' => 'SYNTHETIC_Q07']);
                 $this->assertDatabaseHas('jawaban_gejala', ['entri_id' => $body['submission_id'], 'kode_gejala' => 'SYNTHETIC_Q02', 'jawaban' => 'SEVERE']);
             }
         }
-        $this->assertDatabaseCount('jawaban_gejala', 10);
+        $this->assertDatabaseCount('jawaban_gejala', 16);
     }
 
     public function test_review_of_empty_configuration_never_creates_or_activates_a_default_instrument(): void

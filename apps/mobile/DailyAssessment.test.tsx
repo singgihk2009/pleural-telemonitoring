@@ -151,7 +151,11 @@ test('published API-shaped instrument uses generated safe option IDs, separate u
   await mounted.unmount();listener.mockRestore()
 })
 
-test('family can clear an optional answer and leave the day-one comparator unanswered', async () => {
+test.each([
+  { author: 'Pasien', filledBy: 'PASIEN', q04Answer: 'Tidak', optionId: 7 },
+  { author: 'Keluarga', filledBy: 'KELUARGA', q04Answer: 'Ya', optionId: 8 },
+  { author: 'Pasien', filledBy: 'PASIEN', q04Answer: null, optionId: null },
+])('all optional items stay visible and Q04 is $q04Answer for $author', async ({ author, filledBy, q04Answer, optionId }) => {
   const listener = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   const optional: AssessmentStatus = {
     ...status,
@@ -170,15 +174,29 @@ test('family can clear an optional answer and leave the day-one comparator unans
   await fireEvent(screen.getByRole('adjustable'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   expect(screen.getAllByText(/\(opsional\)$/)).toHaveLength(8);
+  expect(screen.getByText('Item sintetis 4 (opsional)')).toBeTruthy();
   expect(screen.getByText('Item sintetis 7 (opsional)')).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('button', { name: author }));
+  expect(screen.getAllByText(/\(opsional\)$/)).toHaveLength(8);
+  expect(screen.getByText('Item sintetis 4 (opsional)')).toBeTruthy();
   await fireEvent.press(screen.getAllByRole('button', { name: 'Tidak' })[6]);
   await fireEvent.press(screen.getByRole('button', { name: 'Kosongkan jawaban' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Keluarga' }));
+  if (q04Answer) {
+    await fireEvent.press(screen.getAllByRole('button', { name: q04Answer })[3]);
+  } else {
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Tidak' })[3]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Kosongkan jawaban' }));
+  }
   await fireEvent.press(screen.getByRole('button', { name: 'Periksa isian' }));
+  expect(screen.getByText(`Item sintetis 4: ${q04Answer ?? 'Tidak diisi'}`)).toBeTruthy();
   expect(screen.getByText('Item sintetis 7: Tidak diisi')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Kirim isian' }));
   await screen.findByText('Isian berhasil tersimpan');
-  expect(api).toHaveBeenLastCalledWith('/patient/assessments', expect.objectContaining({ filled_by: 'KELUARGA', answers: [] }));
+  expect(api).toHaveBeenLastCalledWith('/patient/assessments', expect.objectContaining({
+    filled_by: filledBy,
+    answers: optionId === null ? [] : [{ code: 'Q04', option_id: optionId }],
+  }));
   await mounted.unmount();
   listener.mockRestore();
 });
