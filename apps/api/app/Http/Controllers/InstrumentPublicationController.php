@@ -8,6 +8,7 @@ use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\ResearchSetting;
 use App\Models\SymptomOption;
+use App\Monitoring\ClinicalRuleV2;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -67,6 +68,9 @@ class InstrumentPublicationController extends Controller
             if (! is_bool($question['required']) || count(array_unique(array_column($question['options'], 'value'))) !== count($question['options'])) {
                 throw ValidationException::withMessages(['questions' => ['Use boolean required flags and distinct option values per question.']]);
             }
+        }
+        if (ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($data['questions'])) {
+            throw ValidationException::withMessages(['questions' => ['Synthetic V2 requires the eight ordered optional questions.']]);
         }
         if (str_starts_with(strtoupper($data['version']), 'DO-NOT-PUBLISH-')) {
             throw ValidationException::withMessages(['version' => ['This version is reserved for review.']]);

@@ -7,6 +7,7 @@ use App\Auth\SecurityAudit;
 use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
 use App\Models\PatientCredential;
+use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\RuleSet;
 use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
@@ -40,21 +41,55 @@ class SyntheticMonitoringController extends Controller
             $query->whereRaw('COALESCE((SELECT MAX(step) FROM synthetic_monitoring_events WHERE case_id = c.id), 0) = ?',
                 [array_search($filters['state'], self::STATES, true)]);
         }
+        $v2 = ClinicalRuleV2::enabled();
+        if ($v2) {
+            $query->orderByRaw("CASE WHEN c.level = 'MERAH' AND c.rule_version = ? THEN 0 ELSE 1 END", [ClinicalRuleV2::VERSION]);
+        }
         $page = $query->orderByDesc('c.created_at')->orderByDesc('c.id')->paginate(25);
 
         $repeats = DB::table('synthetic_monitoring_repeats')->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id');
         $escalations = SyntheticCommunication::enabled() ? DB::table('synthetic_escalations')
             ->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id') : collect();
+        $deliveries = $v2 ? DB::table('synthetic_whatsapp_outbox')->whereIn('case_id', $page->getCollection()->pluck('id'))
+            ->get(['case_id', 'recipient_id', 'status', 'attempts'])->groupBy('case_id') : collect();
+        $contacts = $v2 ? DB::table('synthetic_v2_contacts')->whereIn('case_id', $page->getCollection()->pluck('id'))
+            ->pluck('contacted_at', 'case_id') : collect();
+        $schedules = $v2 ? DB::table('synthetic_v2_repeat_schedules')->whereIn('case_id', $page->getCollection()->pluck('id'))
+            ->pluck('due_at', 'case_id') : collect();
+        $entryIds = $page->getCollection()->where('rule_version', ClinicalRuleV2::VERSION)->pluck('entry_id')->filter();
+        $days = $v2 ? DB::table('entri_harian')->whereIn('id', $entryIds)->pluck('hari_ke', 'id') : collect();
+        $answers = $v2 ? DB::table('jawaban_gejala')->whereIn('entri_id', $entryIds)->orderBy('kode_gejala')
+            ->get(['entri_id', 'kode_gejala', 'jawaban'])->groupBy('entri_id') : collect();
+        $counts = $v2 ? DB::table('synthetic_monitoring_cases')->where('rule_version', ClinicalRuleV2::VERSION)
+            ->groupBy('level')->pluck(DB::raw('COUNT(*)'), 'level') : collect();
         $audit->record($request, 'synthetic_monitoring.viewed', 'AUTHORIZED', entityType: 'synthetic_monitoring');
 
-        return response()->json(['synthetic_uat' => true, 'data' => $page->getCollection()->map(fn ($row) => [
-            ...$this->projection($row), 'participant_code' => $row->code, 'step' => (int) $row->step,
-            'state' => self::STATES[$row->step],
-            'escalated_at' => $this->stamp($escalations[$row->id]->created_at ?? null),
-            'escalation_reason' => $escalations[$row->id]->reason ?? null,
-            'reassessment' => isset($repeats[$row->id]) ? $this->repeatReceipt($repeats[$row->id], $row->rule_version) : null, 'deadline_at' => $this->stamp($row->deadline_at),
-            'sla_breached' => $row->deadline_at !== null && ($row->acknowledged_at ?? CarbonImmutable::now('UTC')->toDateTimeString()) > $row->deadline_at,
-        ])->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()]]);
+        return response()->json(['synthetic_uat' => true, 'clinical_rule_v2' => $v2,
+            ...($v2 ? ['v2_counts' => array_replace(['HIJAU' => 0, 'KUNING' => 0, 'MERAH' => 0], $counts->all())] : []),
+            'data' => $page->getCollection()->map(fn ($row) => [
+                ...$this->projection($row), 'participant_code' => $row->code, 'step' => (int) $row->step,
+                'state' => self::STATES[$row->step],
+                ...($v2 && $row->rule_version === ClinicalRuleV2::VERSION ? [
+                    'mock_deliveries' => $deliveries->get($row->id, collect())->map(fn ($delivery) => [
+                        'staff_id' => $delivery->recipient_id, 'status' => $delivery->status, 'attempts' => $delivery->attempts,
+                    ])->all(),
+                    'study_day' => $days->get($row->entry_id),
+                    'evaluated_at' => $this->stamp($row->created_at),
+                    'answers' => $answers->get($row->entry_id, collect())->map(fn ($answer) => [
+                        'code' => $answer->kode_gejala, 'value' => $answer->jawaban,
+                    ])->all(),
+                    'acknowledged_at' => $this->stamp($row->acknowledged_at),
+                    'contacted_at' => $this->stamp($contacts->get($row->id)),
+                    'manual_repeat_at' => $this->stamp($schedules->get($row->id)),
+                ] : []),
+                'escalated_at' => $this->stamp($escalations[$row->id]->created_at ?? null),
+                'escalation_reason' => $escalations[$row->id]->reason ?? null,
+                'reassessment' => isset($repeats[$row->id]) ? $this->repeatReceipt($repeats[$row->id], $row->rule_version) : null, 'deadline_at' => $this->stamp($row->deadline_at),
+                'sla_breached' => $row->deadline_at !== null && (
+                    ($row->rule_version === ClinicalRuleV2::VERSION ? $contacts->get($row->id) : $row->acknowledged_at)
+                    ?? CarbonImmutable::now('UTC')->toDateTimeString()
+                ) > $row->deadline_at,
+            ])->all(), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()]]);
     }
 
     public function followUp(Request $request, string $case, SecurityAudit $audit): JsonResponse
@@ -77,15 +112,47 @@ class SyntheticMonitoringController extends Controller
         return response()->json(['synthetic_uat' => true, 'step' => $step, 'state' => self::STATES[$step]]);
     }
 
+    public function contact(Request $request, string $case, SecurityAudit $audit): JsonResponse
+    {
+        return $this->recordV2($request, $case, $audit, 'synthetic_v2_contacts', 'contacted_at', CarbonImmutable::now('UTC'));
+    }
+
+    public function scheduleRepeat(Request $request, string $case, SecurityAudit $audit): JsonResponse
+    {
+        $this->researcher();
+        abort_unless(ClinicalRuleV2::enabled(), 404);
+        $data = $request->validate(['due_at' => ['required', 'date_format:Y-m-d\TH:i:s.v\Z']]);
+        $due = CarbonImmutable::parse($data['due_at'])->utc();
+        abort_unless($due->isFuture(), 422);
+
+        return $this->recordV2($request, $case, $audit, 'synthetic_v2_repeat_schedules', 'due_at', $due);
+    }
+
+    private function recordV2(Request $request, string $case, SecurityAudit $audit, string $table, string $field, CarbonImmutable $time): JsonResponse
+    {
+        $this->researcher();
+        abort_unless(ClinicalRuleV2::enabled(), 404);
+        DB::transaction(function () use ($request, $audit, $case, $time, $table, $field) {
+            $this->lockResearcher($request);
+            $row = DB::table('synthetic_monitoring_cases')->where('id', $case)
+                ->where('rule_version', ClinicalRuleV2::VERSION)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            abort_unless($field === 'due_at' ? $row->level === 'KUNING' : $row->level !== 'HIJAU', 409);
+            abort_if(DB::table($table)->where('case_id', $case)->exists(), 409);
+            DB::table($table)->insert(['case_id' => $case, 'actor_id' => $request->user()->getAuthIdentifier(), $field => $time->toDateTimeString()]);
+            $audit->record($request, 'synthetic_monitoring.'.$field, 'SUCCESS', $case, 'synthetic_monitoring');
+        }, 3);
+
+        return response()->json(['synthetic_uat' => true, $field => $time->toISOString()], 201);
+    }
+
     public function patient(Request $request): JsonResponse
     {
         $participant = $this->syntheticPatient($request)->participant;
         $cases = DB::table('synthetic_monitoring_cases')->where('participant_id', $participant->id)->whereNotNull('entry_id')
             ->orderByDesc('created_at')->orderByDesc('id');
         $latest = (clone $cases)->first();
-        $scheduled = (clone $cases)->whereNotNull('repeat_at')->whereNotExists(fn ($query) => $query
-            ->selectRaw('1')->from('synthetic_monitoring_repeats')->whereColumn('case_id', 'synthetic_monitoring_cases.id'))
-            ->orderBy('repeat_at')->first();
+        $scheduled = SyntheticMonitoring::pendingRepeat($participant->id);
 
         $received = DB::table('synthetic_monitoring_repeats as r')->join('synthetic_monitoring_cases as c', 'c.id', '=', 'r.case_id')
             ->where('c.participant_id', $participant->id)->orderByDesc('r.received_at')->orderByDesc('r.case_id')->first(['r.*', 'c.rule_version']);
@@ -114,8 +181,12 @@ class SyntheticMonitoringController extends Controller
             abort_unless(SyntheticMonitoring::isSynthetic($participant) && $participant->status === 'AKTIF'
                 && $credential->revoked_at === null && $token && $token->expires_at?->isFuture() && $token->can('api'), 401);
             $row = DB::table('synthetic_monitoring_cases')->where('id', $case)->where('participant_id', $participant->id)
-                ->whereNotNull('repeat_at')->lockForUpdate()->first();
+                ->lockForUpdate()->first();
             abort_unless($row, 404);
+            $v2 = $row->rule_version === ClinicalRuleV2::VERSION;
+            $due = $v2 && ClinicalRuleV2::enabled()
+                ? DB::table('synthetic_v2_repeat_schedules')->where('case_id', $case)->value('due_at') : $row->repeat_at;
+            abort_unless($due, 404);
             $table = DB::table('synthetic_monitoring_repeats');
             $saved = (clone $table)->where('case_id', $case)->first();
             if ($saved) {
@@ -125,8 +196,9 @@ class SyntheticMonitoringController extends Controller
             }
             abort_if((clone $table)->where('submission_id', $id)->exists(), 409);
             $now = CarbonImmutable::now('UTC')->toDateTimeString();
-            abort_unless($now >= $row->repeat_at && $row->rule_version === RuleSet::VERSION, 409);
-            $result = RuleSet::evaluate($row->baseline, $data['vas'], null);
+            abort_unless($now >= $due && ($v2 || (! ClinicalRuleV2::enabled() && $row->rule_version === RuleSet::VERSION)), 409);
+            $result = $v2 ? ['delta' => null, 'level' => 'TINJAU_MANUAL', 'rules' => ['UAT_REPEAT_REVIEW']]
+                : RuleSet::evaluate($row->baseline, $data['vas'], null);
             $receipt = ['case_id' => $case, 'submission_id' => $id, 'vas' => $data['vas'], 'delta' => $result['delta'],
                 'level' => $result['level'], 'rules' => json_encode($result['rules'], JSON_THROW_ON_ERROR), 'received_at' => $now];
             abort_unless($table->insertOrIgnore($receipt), 409);
@@ -139,6 +211,7 @@ class SyntheticMonitoringController extends Controller
     public function missed(Request $request, SyntheticMonitoring $monitoring, SecurityAudit $audit): JsonResponse
     {
         $this->researcher();
+        abort_if(ClinicalRuleV2::enabled(), 404);
         $now = CarbonImmutable::now('Asia/Jakarta');
         abort_if($now->hour < 9, 409);
         $created = 0;
@@ -173,10 +246,10 @@ class SyntheticMonitoringController extends Controller
     public function escalate(Request $request, SecurityAudit $audit): JsonResponse
     {
         $this->researcher();
-        abort_unless(SyntheticCommunication::enabled(), 404);
+        abort_unless(SyntheticCommunication::enabled() && ! ClinicalRuleV2::enabled(), 404);
         $now = CarbonImmutable::now('UTC')->toDateTimeString();
         $count = 0;
-        DB::table('synthetic_monitoring_cases')->where('deadline_at', '<', $now)->select('id')->eachById(function ($case) use ($request, $audit, $now, &$count) {
+        DB::table('synthetic_monitoring_cases')->where('rule_version', '!=', ClinicalRuleV2::VERSION)->where('deadline_at', '<', $now)->select('id')->eachById(function ($case) use ($request, $audit, $now, &$count) {
             $count += DB::transaction(function () use ($request, $case, $audit, $now) {
                 $this->lockResearcher($request);
                 $locked = DB::table('synthetic_monitoring_cases')->where('id', $case->id)->lockForUpdate()->first();

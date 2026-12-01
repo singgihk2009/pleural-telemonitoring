@@ -48,10 +48,7 @@ final class SyntheticCommunication
             $add('HEALTH_ITUES', $due->toDateString(), $due);
         }
         if (SyntheticMonitoring::enabled()) {
-            $pending = DB::table('synthetic_monitoring_cases')->where('participant_id', $patient->id)
-                ->whereNotNull('repeat_at')->whereNotExists(fn ($query) => $query->selectRaw('1')
-                ->from('synthetic_monitoring_repeats')->whereColumn('case_id', 'synthetic_monitoring_cases.id'))
-                ->orderBy('repeat_at')->first();
+            $pending = SyntheticMonitoring::pendingRepeat($patient->id);
             if ($pending) {
                 $add('VAS_REPEAT', $pending->id, CarbonImmutable::parse($pending->repeat_at, 'UTC'));
             }

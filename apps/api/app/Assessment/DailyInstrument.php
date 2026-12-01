@@ -5,6 +5,7 @@ namespace App\Assessment;
 use App\Auth\ResearchRoleCode;
 use App\Models\ResearchSetting;
 use App\Models\SymptomOption;
+use App\Monitoring\ClinicalRuleV2;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -57,6 +58,9 @@ class DailyInstrument
             return null;
         }
         if (! SyntheticUatPublication::allows($setting->versi, $publication?->approval_reference, array_column($definition['questions'], 'code'))) {
+            return null;
+        }
+        if (ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($definition['questions'])) {
             return null;
         }
         $catalog = SymptomOption::where('pengaturan_id', $setting->id)->get()->keyBy('id');

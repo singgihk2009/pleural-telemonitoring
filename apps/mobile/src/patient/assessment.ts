@@ -2,10 +2,22 @@ export type Question = {
   code: string; label: string; required: boolean;
   options: { id: number; label: string }[];
 };
+export type ClinicalResult = {
+  level: 'HIJAU' | 'KUNING' | 'MERAH';
+  rule_version: 'CLINICAL-VAS-V2';
+  synthetic_uat: true;
+};
+export function clinicalResult(value: unknown): ClinicalResult | undefined {
+  const result = value as Partial<ClinicalResult> | undefined;
+  if (result?.synthetic_uat !== true || result.rule_version !== 'CLINICAL-VAS-V2'
+    || !result.level || !['HIJAU', 'KUNING', 'MERAH'].includes(result.level)) return undefined;
+  return { synthetic_uat: true, rule_version: result.rule_version, level: result.level };
+}
 export type Assessment = {
   id: string; date_wib: string; study_day: number; vas_mm: number;
   calendar_policy?: 'discharge_v1' | 'procedure_v1';
   type: string; filled_by: string; received_at: string; device_created_at: string;
+  clinical_result?: ClinicalResult;
   version: string | null; answers: { code: string; option_id: number; value: string; question_label?: string | null; answer_label?: string | null }[];
 };
 export type AssessmentStatus = {

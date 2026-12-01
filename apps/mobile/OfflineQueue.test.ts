@@ -69,16 +69,18 @@ test('does not persist extra token/PIN/identity fields supplied with a server sn
   await queue.initialize({ ...snapshot, token: 'SYNTHETIC-NOT-A-TOKEN', pin: 'SYNTHETIC-NOT-A-PIN' } as AssessmentStatus);
   expect(disk.get()).not.toContain('SYNTHETIC-NOT-A-TOKEN'); expect(disk.get()).not.toContain('SYNTHETIC-NOT-A-PIN'); expect(disk.get()).not.toContain(owner.id);
 });
-test('restart after a lost successful response recovers exact history and does not post twice', async () => {
-  const disk = store(); let queue = new Queue('synthetic-lost-response', disk.io); const item = await pending(queue); let committed = false;
+test('restart after a lost response recovers the exact receipt and V2 result without a second POST', async () => {
+  const disk = store(); let queue = new Queue('synthetic-lost-response', disk.io); const item = await pending(queue, 70); let committed = false;
+  const clinical_result = { synthetic_uat: true, level: 'MERAH', rule_version: 'CLINICAL-VAS-V2' } as const;
   const http = server(item.body, path => {
     if (path === '/patient/assessments') { committed = true; throw new ApiError(0, 'synthetic lost response'); }
-    if (path.includes('?submission_id=') && committed) return { data: [receipt(item.body)], meta: { total: 1 } };
+    if (path.includes('?submission_id=') && committed) return { data: [{ ...receipt(item.body), clinical_result }], meta: { total: 1 } };
   });
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('PENDING_SYNC');
   expect((await queue.read())?.body).toEqual(item.body);
   queue = new Queue('synthetic-lost-response', disk.io); jest.setSystemTime(NOW + 10000);
   expect((await queue.synchronize(http.api, owner, () => true))?.state).toBe('SYNCED'); expect(http.posts()).toHaveLength(1);
+  expect((await new Queue('synthetic-lost-response', disk.io).read())?.receipt?.clinical_result).toEqual(clinical_result);
 });
 test('interruption before delivery retains original body and later sends once', async () => {
   const disk = store(); const queue = new Queue('synthetic-before-delivery', disk.io); const item = await pending(queue);

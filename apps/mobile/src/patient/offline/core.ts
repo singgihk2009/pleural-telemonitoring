@@ -1,3 +1,4 @@
+import { clinicalResult } from '../assessment';
 import type { Assessment, AssessmentStatus, Submission } from '../assessment';
 import { ApiError } from '../api';
 
@@ -54,7 +55,8 @@ export function decode(raw: string): Record {
   if (record.state !== 'DRAFT') check(record.body.vas_mm !== null && record.body.filled_by !== null);
   if (record.state === 'SYNCED') {
     check(record.receipt && receiptMatches(record.body, record.receipt, record.snapshot.study_day));
-    check(Object.keys(record.receipt).every(key => ['id','date_wib','study_day','calendar_policy','vas_mm','type','filled_by','received_at','device_created_at','version','answers'].includes(key)));
+    check(Object.keys(record.receipt).every(key => ['id','date_wib','study_day','calendar_policy','vas_mm','type','filled_by','received_at','device_created_at','version','answers','clinical_result'].includes(key)));
+    check(record.receipt.clinical_result === undefined || clinicalResult(record.receipt.clinical_result));
   }
   return record;
 }
@@ -70,7 +72,8 @@ export function receiptMatches(body: DraftBody, entry: Assessment, expectedDay: 
     answers(entry.answers) === answers(body.answers);
 }
 function canonicalReceipt(entry: Assessment): Assessment {
-  return { id: entry.id, date_wib: entry.date_wib, study_day: entry.study_day, vas_mm: entry.vas_mm,
+  const result = clinicalResult(entry.clinical_result);
+  return { ...(result ? { clinical_result: result } : {}), id: entry.id, date_wib: entry.date_wib, study_day: entry.study_day, vas_mm: entry.vas_mm,
     calendar_policy: entry.calendar_policy, type: entry.type, filled_by: entry.filled_by, received_at: entry.received_at, device_created_at: entry.device_created_at,
     version: entry.version, answers: entry.answers.map(answer => ({ code: answer.code, option_id: answer.option_id, value: answer.value })) };
 }
