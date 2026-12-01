@@ -99,9 +99,10 @@ export function Frame({
   title,
   step,
   back = true,
+  help = true,
   onBack,
   children,
-}: PropsWithChildren<{ title: string; step?: string; back?: boolean; onBack?: () => void }>) {
+}: PropsWithChildren<{ title: string; step?: string; back?: boolean; help?: boolean; onBack?: () => void }>) {
   const patient = usePatient();
   const compact = useWindowDimensions().fontScale > 1.3;
   return (
@@ -143,12 +144,12 @@ export function Frame({
       >
         {patient.offline && (
           <Notice>
-            Anda sedang offline. Tidak ada isian yang dikirim. Tombol darurat tetap tersedia.
+            Anda sedang offline. Tidak ada isian yang dikirim.{help ? ' Tombol darurat tetap tersedia.' : ''}
           </Notice>
         )}
         {children}
       </ScrollView>
-      <HelpBar />
+      {help && <HelpBar />}
     </SafeAreaView>
   );
 }

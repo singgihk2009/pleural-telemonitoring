@@ -1,3 +1,4 @@
+import { SyntheticMonitoring } from './SyntheticMonitoring';
 import { HealthItues } from './HealthItues';
 import { EducationCatalog } from './EducationCatalog';
 import { useOfflineQueue } from './offline/context';
@@ -223,13 +224,12 @@ function Home() {
               </Pressable>
             ))}
           </View>
-          <Button
-            title="VAS ulang · belum tersedia"
-            secondary
-            onPress={() => router.push('/repeat')}
-          />
         </>
       )}
+      {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <>
+        <Button title="Monitoring simulasi UAT" secondary onPress={() => router.push('/feedback')} />
+        <Button title="VAS ulang simulasi UAT" secondary onPress={() => router.push('/repeat')} />
+      </>}
       {closed && <Button title="Lihat riwayat tersimpan" secondary onPress={() => router.push('/history')} />}
       <Button
         title="Buka formulir akhir"
@@ -293,37 +293,12 @@ export function SymptomForm() {
   );
 }
 export function FeedbackScreen() {
-  return (
-    <Protected>
-      <Frame title="Umpan balik" step="F4 · BELUM TERSEDIA">
-        <Card>
-          <Heading>Belum ada hasil dari server</Heading>
-          <Copy>
-            Tidak ada isian yang dikirim. Aplikasi tidak menghitung atau menampilkan hasil klinis
-            dari nilai di perangkat.
-          </Copy>
-          <Copy>
-            Umpan balik penelitian hanya dapat tersedia setelah layanan server disetujui dan
-            diaktifkan.
-          </Copy>
-        </Card>
-        <Button title="Kembali ke beranda" onPress={() => router.replace('/')} />
-      </Frame>
-    </Protected>
-  );
+  const { session } = usePatient();
+  return <Protected final><SyntheticMonitoring key={session?.token} /></Protected>;
 }
 export function RepeatScreen() {
-  return (
-    <Protected>
-      <Frame title="Isi ulang tingkat sesak" step="F6 · BELUM TERSEDIA">
-        <Notice>
-          Belum tersedia jadwal isi ulang yang terverifikasi dari perawat. Pengingat, formulir ulang
-          dan pengiriman belum diaktifkan.
-        </Notice>
-        <Button title="Mulai isi ulang · belum tersedia" disabled />
-      </Frame>
-    </Protected>
-  );
+  const { session } = usePatient();
+  return <Protected final><SyntheticMonitoring key={session?.token} repeat /></Protected>;
 }
 export function ContactScreen() {
   return (

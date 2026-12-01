@@ -197,7 +197,8 @@ class EnrollmentController extends Controller
     private function history(Participant $participant): bool
     {
         return $participant->entries()->exists() || $participant->alerts()->exists() || $participant->outcome()->exists() || $participant->usabilityResponses()->exists()
-            || DB::table('health_itues_responses')->where('responden_id', $participant->id)->exists();
+            || DB::table('health_itues_responses')->where('responden_id', $participant->id)->exists()
+            || DB::table('synthetic_monitoring_cases')->where('participant_id', $participant->id)->exists();
     }
 
     private function resource(Participant $participant, bool $editor): array

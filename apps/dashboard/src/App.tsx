@@ -1,3 +1,4 @@
+import { SyntheticMonitoring } from './SyntheticMonitoring'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, errorMessage, request } from './api'
@@ -158,6 +159,7 @@ function Workspace({
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [editor, setEditor] = useState<{ id: string | null } | null>(null)
+  const [monitoringOpen, setMonitoringOpen] = useState(false)
   const [healthItuesOpen, setHealthItuesOpen] = useState(false)
   const [educationOpen, setEducationOpen] = useState(false)
   const [instrumentOpen, setInstrumentOpen] = useState(false)
@@ -308,6 +310,11 @@ function Workspace({
             <button type="button" className="secondary" aria-expanded={healthItuesOpen} aria-controls="health-itues-review"
               onClick={() => setHealthItuesOpen(open => !open)}>{healthItuesOpen ? 'Tutup review Health-ITUES' : 'Review Health-ITUES'}</button>
             {healthItuesOpen && <HealthItuesReview key={session.token} session={session} onExpired={onExpired} />}
+            {import.meta.env.VITE_SYNTHETIC_MONITORING === 'true' && <>
+              <button type="button" className="secondary" aria-expanded={monitoringOpen}
+                onClick={() => setMonitoringOpen(open => !open)}>Monitoring simulasi UAT</button>
+              {monitoringOpen && <SyntheticMonitoring key={session.token} session={session} onExpired={onExpired} />}
+            </>}
             <section className="page-heading">
               <div>
                 <span className="eyebrow">ENROLLMENT & BASELINE</span>

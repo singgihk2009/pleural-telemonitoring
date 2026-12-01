@@ -10,6 +10,7 @@ use App\Models\DailyEntry;
 use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Models\SymptomOption;
+use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -127,6 +128,7 @@ class AssessmentController extends Controller
                     $option = $catalog[$answer['option_id']];
                     $entry->symptoms()->create(['symptom_option_id' => $option->id, 'kode_gejala' => $option->kode_gejala, 'jawaban' => $option->jawaban]);
                 }
+                app(SyntheticMonitoring::class)->observe($entry, $participant, $setting);
                 app(SecurityAudit::class)->record($request, 'assessment.submitted', 'SUCCESS', $entry->id, 'daily_entry');
 
                 return response()->json(['data' => $this->projection($entry->fresh()), 'replayed' => false], 201);
