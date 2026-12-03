@@ -24,6 +24,7 @@
     },
     "plugins": [
       "expo-router",
+      "@react-native-community/datetimepicker",
       "expo-notifications",
       [
         "expo-secure-store",

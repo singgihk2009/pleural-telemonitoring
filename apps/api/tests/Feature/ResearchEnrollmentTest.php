@@ -113,6 +113,43 @@ class ResearchEnrollmentTest extends TestCase
         }
     }
 
+    public function test_respondent_profile_is_encrypted_and_restricted_to_synthetic_enrollment_editor(): void
+    {
+        $pi = $this->staff(ResearchRoleCode::Researcher);
+        $db = DB::connection();
+        $schema = $db->getDatabaseName();
+        $environment = app()->environment();
+        $profile = ['full_name' => 'Fiktif Uji 35', 'gender' => 'P', 'age' => 0, 'diagnosis' => 'Diagnosis sintetis'];
+        $body = array_replace($this->input(), [
+            'kode' => 'SYN-UAT-PROFILE', 'versi_consent' => 'SYNTHETIC-UAT', 'synthetic_profile' => $profile,
+        ]);
+        $this->callAs($pi, 'POST', '/participants', $body)->assertUnprocessable()
+            ->assertJsonValidationErrors('synthetic_profile');
+        try {
+            app()->instance('env', 'uat');
+            config(['assessment.synthetic_uat' => true]);
+            // PDO stays connected to the disposable test schema.
+            $db->setDatabaseName('telenapas_synthetic_uat_test');
+            $this->callAs($pi, 'GET', '/access')->assertOk()->assertJsonPath('data.synthetic_profile_enabled', true);
+            $id = $this->callAs($pi, 'POST', '/participants', $body)->assertCreated()
+                ->assertJsonPath('data.synthetic_profile.age', 0)->json('data.id');
+            $participant = Participant::findOrFail($id);
+            $this->assertSame($profile, $participant->synthetic_profile_encrypted);
+            $this->assertStringNotContainsString($profile['full_name'], $participant->getRawOriginal('synthetic_profile_encrypted'));
+            $this->assertArrayNotHasKey('synthetic_profile_encrypted', $participant->toArray());
+            $this->callAs($pi, 'GET', '/participants/'.$id)->assertOk()->assertJsonPath('data.synthetic_profile.full_name', $profile['full_name']);
+            $this->callAs($pi, 'POST', '/participants/search')->assertOk()->assertJsonMissingPath('data.0.synthetic_profile');
+            $patient = PatientCredential::factory()->create(['responden_id' => $id]);
+            $this->callAs($patient, 'GET', '/participants/'.$id)->assertForbidden();
+            $this->callAs($pi, 'PATCH', '/participants/'.$id, ['synthetic_profile' => ['diagnosis' => null]] + $this->version($participant))
+                ->assertOk()->assertJsonPath('data.synthetic_profile.diagnosis', null)
+                ->assertJsonPath('data.synthetic_profile.full_name', $profile['full_name']);
+        } finally {
+            $db->setDatabaseName($schema);
+            app()->instance('env', $environment);
+        }
+    }
+
     public function test_researcher_enrolls_both_groups_with_encrypted_optional_contacts_and_no_app_credentials(): void
     {
         $pi = $this->staff(ResearchRoleCode::Researcher);

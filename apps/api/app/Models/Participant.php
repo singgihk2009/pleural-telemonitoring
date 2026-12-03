@@ -18,13 +18,14 @@ class Participant extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
-    protected $fillable = ['kode', 'kelompok', 'tanggal_pulang', 'tanggal_tindakan', 'vas_baseline_mm', 'status', 'alasan_drop_out', 'tanggal_consent', 'versi_consent'];
+    protected $fillable = ['kode', 'kelompok', 'tanggal_pulang', 'tanggal_tindakan', 'vas_baseline_mm', 'status', 'alasan_drop_out', 'tanggal_consent', 'versi_consent', 'synthetic_profile_encrypted'];
 
-    protected $hidden = ['alasan_drop_out'];
+    protected $hidden = ['alasan_drop_out', 'synthetic_profile_encrypted'];
 
     protected function casts(): array
     {
         return [
+            'synthetic_profile_encrypted' => 'encrypted:array',
             'tanggal_pulang' => 'immutable_date',
             'tanggal_tindakan' => 'immutable_date',
             'tanggal_consent' => 'immutable_date',

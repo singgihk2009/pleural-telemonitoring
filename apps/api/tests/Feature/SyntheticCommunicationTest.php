@@ -80,6 +80,9 @@ class SyntheticCommunicationTest extends TestCase
             $body = ['submission_id' => (string) Str::uuid(), 'kind' => 'IGD', 'date_wib' => '2026-12-01',
                 'place' => 'Fasilitas sintetis', 'reason' => 'Skenario uji'];
             $this->callApi($patient, 'POST', $api.'/incidents', array_replace($body, ['date_wib' => '2026-12-02']))->assertUnprocessable();
+            $readmission = array_replace($body, ['kind' => 'RAWAT_INAP', 'submission_id' => (string) Str::uuid()]);
+            $this->callApi($patient, 'POST', $api.'/incidents', array_replace($readmission, ['date_wib' => '2026-10-31']))
+                ->assertUnprocessable()->assertJsonValidationErrors('date_wib');
             $receipt = $this->callApi($patient, 'POST', $api.'/incidents', $body)->assertCreated()
                 ->assertJsonPath('data.verification', 'BELUM_DIVERIFIKASI')->json('data');
             $this->callApi($patient, 'POST', $api.'/incidents', $body)->assertOk()->assertJsonPath('data', $receipt)->assertJsonPath('replayed', true);

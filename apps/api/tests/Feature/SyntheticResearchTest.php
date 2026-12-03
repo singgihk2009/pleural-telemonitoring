@@ -91,9 +91,14 @@ class SyntheticResearchTest extends TestCase
             $this->api($researcher, 'POST', $path.'/outcomes', $body)->assertConflict();
             $this->api($researcher, 'POST', $path.'/outcomes', ['participant_code' => $intervention->kode, 'vas_day30_mm' => 7, 'source' => 'KONFIRMASI_FASILITAS'])
                 ->assertCreated()->assertJsonPath('data.readmission', null);
+            $readmission = ['participant_code' => $later->kode, 'readmission' => true, 'source' => 'LAPORAN_PASIEN_KELUARGA'];
+            foreach (['2026-10-30', '2026-12-02'] as $invalidDate) {
+                $this->api($researcher, 'POST', $path.'/outcomes', $readmission + ['readmission_date_wib' => $invalidDate])
+                    ->assertUnprocessable()->assertJsonValidationErrors('readmission_date_wib');
+            }
             $this->api($researcher, 'POST', $path.'/outcomes', ['participant_code' => $later->kode, 'readmission' => true,
-                'readmission_date_wib' => '2026-11-30', 'source' => 'LAPORAN_PASIEN_KELUARGA'])->assertCreated()
-                ->assertJsonPath('data.readmission', 1)->assertJsonPath('data.readmission_date_wib', '2026-11-30');
+                'readmission_date_wib' => '2026-10-31', 'source' => 'LAPORAN_PASIEN_KELUARGA'])->assertCreated()
+                ->assertJsonPath('data.readmission', 1)->assertJsonPath('data.readmission_date_wib', '2026-10-31');
             $this->api($researcher, 'GET', $path.'/outcomes')->assertOk()->assertJsonCount(3, 'data');
 
             $entry = DailyEntry::factory()->create(['responden_id' => $intervention->id]);

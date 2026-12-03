@@ -1,5 +1,6 @@
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, TextInput } from 'react-native';
+import { Linking, Platform, TextInput } from 'react-native';
 import { ApiError } from './api';
 import { usePatient } from './context';
 import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
@@ -51,8 +52,17 @@ type Input = { kind: Kind; date_wib: string; place: string; reason: string };
 type Receipt = Input & { submission_id: string; received_at: string; verification: string };
 type Page = { synthetic_uat: boolean; data: Receipt[]; meta: { last_page: number } };
 
+function localDate(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+function displayDate(value: string): string {
+  return localDate(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 export function IncidentReports() {
-  const { api, offline } = usePatient();
+  const { api, offline, profile } = usePatient();
   const [kind, setKind] = useState<Kind | null>(null);
   const [date, setDate] = useState('');
   const [place, setPlace] = useState('');
@@ -80,7 +90,22 @@ export function IncidentReports() {
     return () => { active = false; };
   }, [api, page, reload]);
 
-  const valid = !!kind && /^\d{4}-\d{2}-\d{2}$/.test(date) && !!place.trim() && !!reason.trim();
+  const today = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const discharge = profile?.tanggal_pulang?.slice(0, 10);
+  const dateAllowed = date <= today && (kind !== 'RAWAT_INAP' || (!!discharge && date >= discharge));
+  const valid = !!kind && /^\d{4}-\d{2}-\d{2}$/.test(date) && dateAllowed && !!place.trim() && !!reason.trim();
+  function chooseDate() {
+    if (Platform.OS !== 'android' || !discharge || discharge > today) return;
+    DateTimePickerAndroid.open({
+      value: localDate(date && dateAllowed ? date : today), mode: 'date',
+      minimumDate: localDate(discharge), maximumDate: localDate(today),
+      onValueChange: (_event, value) => {
+        const selected = [value.getFullYear(), value.getMonth() + 1, value.getDate()].map((part, i) =>
+          String(part).padStart(i === 0 ? 4 : 2, '0')).join('-');
+        if (selected >= discharge && selected <= today) setDate(selected);
+      },
+    });
+  }
   async function send() {
     if (lock.current || offline || !kind || !valid) return;
     lock.current = true; setBusy(true); setError('');
@@ -116,9 +141,13 @@ export function IncidentReports() {
       <Heading>Laporan baru</Heading>
       {(Object.entries(kinds) as [Kind, string][]).map(([value, label]) => <Button key={value}
         title={kind === value ? `✓ ${label}` : label} secondary={kind !== value} disabled={!!pending || busy}
-        onPress={() => setKind(value)} />)}
-      <TextInput accessibilityLabel="Tanggal WIB" placeholder="Tanggal WIB (YYYY-MM-DD)" autoCapitalize="none"
-        value={date} onChangeText={setDate} maxLength={10} editable={!pending && !busy} style={styles.input} />
+        onPress={() => { if (kind !== value) setDate(''); setKind(value); }} />)}
+      {kind === 'RAWAT_INAP' ? <>
+        <Button title={date && dateAllowed ? `Tanggal rawat inap kembali: ${displayDate(date)}` : 'Pilih tanggal rawat inap kembali (WIB)'}
+          secondary disabled={!!pending || busy || !discharge || discharge > today || Platform.OS !== 'android'} onPress={chooseDate} />
+        {!discharge && <Notice>Tanggal pulang belum tersedia.</Notice>}
+      </> : <TextInput accessibilityLabel="Tanggal WIB" placeholder="Tanggal WIB (YYYY-MM-DD)" autoCapitalize="none"
+        value={date} onChangeText={setDate} maxLength={10} editable={!pending && !busy} style={styles.input} />}
       <TextInput accessibilityLabel="Tempat" placeholder="Tempat" value={place} onChangeText={setPlace}
         maxLength={120} editable={!pending && !busy} style={styles.input} />
       <TextInput accessibilityLabel="Alasan" placeholder="Alasan" value={reason} onChangeText={setReason}
@@ -132,7 +161,7 @@ export function IncidentReports() {
       {historyError ? <Notice>{historyError}</Notice> : !history ? <Copy>Memuat riwayat…</Copy>
         : history.data.length === 0 && <Copy>Belum ada laporan.</Copy>}
       {history?.data.map(row => <Card key={row.submission_id}>
-        <Heading>{kinds[row.kind]} · {row.date_wib}</Heading>
+        <Heading>{kinds[row.kind]} · {displayDate(row.date_wib)} WIB</Heading>
         <Copy>{row.place} · {row.reason}</Copy><Copy>Belum diverifikasi</Copy>
       </Card>)}
       <Button title="Muat ulang riwayat" secondary onPress={() => setReload(n => n + 1)} />

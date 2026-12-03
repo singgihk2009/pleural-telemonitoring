@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class SyntheticCommunicationController extends Controller
 {
@@ -110,6 +111,10 @@ class SyntheticCommunicationController extends Controller
                 return response()->json(['synthetic_uat' => true, 'data' => $this->incident($saved), 'replayed' => true]);
             }
             abort_if($data['date_wib'] > DailyCalendar::today(), 422);
+            if ($data['kind'] === 'RAWAT_INAP' && ($person->tanggal_pulang === null
+                || $data['date_wib'] < $person->tanggal_pulang->toDateString())) {
+                throw ValidationException::withMessages(['date_wib' => ['Tanggal rawat inap tidak boleh sebelum tanggal pulang.']]);
+            }
             $record = $data + ['id' => $id, 'participant_id' => $person->id, 'received_at' => CarbonImmutable::now('UTC')->toDateTimeString()];
             abort_unless($table->insertOrIgnore($record), 409);
             $audit->record($request, 'synthetic_incident.submitted', 'SUCCESS', $id, 'synthetic_incident');

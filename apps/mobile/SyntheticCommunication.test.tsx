@@ -1,15 +1,18 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Linking, Platform } from 'react-native';
 import { PatientContext, type Context } from './src/patient/context';
-import { ContactDirectory } from './src/patient/SyntheticCommunication';
+import { ContactDirectory, IncidentReports } from './src/patient/SyntheticCommunication';
 import { NotificationInbox, reconcileLocal } from './src/patient/Reminders';
+
+jest.mock('@react-native-community/datetimepicker', () => ({ DateTimePickerAndroid: { open: jest.fn() } }));
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args), canGoBack: () => false } }));
 
-function mount(api: Context['api'], children: React.ReactNode) {
+function mount(api: Context['api'], children: React.ReactNode, profile: Context['profile'] = null) {
   const context: Context = {
-    session: { token: 'SYNTHETIC', expires: '2099-01-01T00:00:00Z' }, profile: null,
+    session: { token: 'SYNTHETIC', expires: '2099-01-01T00:00:00Z' }, profile,
     ready: true, busy: false, offline: false, message: '', acknowledged: true, api,
     login: jest.fn(), logout: jest.fn(), retry: jest.fn(), acknowledge: jest.fn(),
   };
@@ -60,4 +63,26 @@ test('local plans deduplicate existing alarms and cancel only app-owned stale al
   expect(native.cancelScheduledNotificationAsync.mock.calls).toEqual([['stale']]);
   expect(native.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
   expect(native.scheduleNotificationAsync.mock.calls[0][0].content.data).toEqual({ source: 'telenapas-synthetic-uat', kind: 'VAS_REPEAT' });
+});
+
+
+test('readmission uses the Android picker with the discharge date as an inclusive lower bound', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  try {
+    const api = jest.fn().mockResolvedValue({ synthetic_uat: true, data: [], meta: { last_page: 1 } });
+    await mount(api, <IncidentReports />, { id: 'SYN-UAT-35', status: 'AKTIF', tanggal_pulang: '2026-01-01' });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Rawat inap' }));
+    expect(screen.queryByLabelText('Tanggal WIB')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Pilih tanggal rawat inap kembali (WIB)' }));
+    const picker = jest.mocked(DateTimePickerAndroid.open).mock.calls.at(-1)![0];
+    expect(picker.minimumDate).toEqual(new Date(2026, 0, 1, 12));
+    expect(picker.maximumDate).toBeInstanceOf(Date);
+    const event = { type: 'set' as const, nativeEvent: { timestamp: 0, utcOffset: 0 } };
+    await act(() => picker.onValueChange!(event, new Date(2025, 11, 31, 12)));
+    expect(screen.queryByRole('button', { name: /Tanggal rawat inap kembali:/ })).toBeNull();
+    await act(() => picker.onValueChange!(event, new Date(2026, 0, 1, 12)));
+    expect(screen.getByRole('button', { name: /Tanggal rawat inap kembali: 1 Januari 2026/ })).toBeTruthy();
+  } finally {
+    platform.restore();
+  }
 });

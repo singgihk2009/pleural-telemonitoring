@@ -63,6 +63,9 @@ class SyntheticResearchController extends Controller
         }
         DB::transaction(function () use ($request, $audit, $data, $readmission) {
             $participant = SyntheticResearchData::participants()->where('kode', $data['participant_code'])->lockForUpdate()->firstOrFail();
+            if (isset($data['readmission_date_wib']) && $data['readmission_date_wib'] < $participant->tanggal_pulang->toDateString()) {
+                throw ValidationException::withMessages(['readmission_date_wib' => ['Tanggal rawat inap kembali tidak boleh sebelum tanggal pulang.']]);
+            }
             abort_if(Outcome::where('responden_id', $participant->id)->exists(), 409);
             $outcome = Outcome::create([
                 'responden_id' => $participant->id,

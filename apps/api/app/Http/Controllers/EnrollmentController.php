@@ -24,7 +24,7 @@ class EnrollmentController extends Controller
     {
         Gate::authorize('create', Participant::class);
 
-        return response()->json(['data' => ['can_manage_enrollment' => true]]);
+        return response()->json(['data' => ['can_manage_enrollment' => true, ...(SyntheticUatPublication::isIsolated() ? ['synthetic_profile_enabled' => true] : [])]]);
     }
 
     public function search(Request $request): mixed
@@ -159,6 +159,11 @@ class EnrollmentController extends Controller
             'status' => ['sometimes', 'required', Rule::in(['AKTIF', 'SELESAI', 'DROP_OUT'])],
             'alasan_drop_out' => ['nullable', 'string', 'max:1000'],
             'expected_updated_at' => $participant ? ['present', 'nullable', 'date'] : ['prohibited'],
+            'synthetic_profile' => [SyntheticUatPublication::isIsolated() ? 'sometimes' : 'prohibited', 'nullable', 'array:full_name,gender,age,diagnosis'],
+            'synthetic_profile.full_name' => ['nullable', 'string', 'max:120'],
+            'synthetic_profile.gender' => ['nullable', Rule::in(['L', 'P'])],
+            'synthetic_profile.age' => ['nullable', 'integer', 'between:0,130'],
+            'synthetic_profile.diagnosis' => ['nullable', 'string', 'max:200'],
             'contact' => ['nullable', 'array:initials,patient_contact,family_contact'],
             'contact.initials' => ['nullable', 'string', 'max:20'],
             'contact.patient_contact' => ['nullable', 'string', 'max:40'],
@@ -177,6 +182,18 @@ class EnrollmentController extends Controller
         }
         if (ResearchPilot::configured() && ($syntheticCode || $syntheticConsent)) {
             throw ValidationException::withMessages(['kode' => ['Kode dan consent sintetis tidak berlaku pada pilot penelitian.']]);
+        }
+        if (array_key_exists('synthetic_profile', $data)) {
+            if (! SyntheticUatPublication::isIsolated() || ! $syntheticCode || $consent !== 'SYNTHETIC-UAT') {
+                throw ValidationException::withMessages(['synthetic_profile' => ['Profil ini hanya tersedia untuk peserta sintetis.']]);
+            }
+            $profile = $data['synthetic_profile'] === null ? [] : $data['synthetic_profile'] + ($participant?->synthetic_profile_encrypted ?? []);
+            $profile += array_fill_keys(['full_name', 'gender', 'age', 'diagnosis'], null);
+            if (isset($profile['age'])) {
+                $profile['age'] = (int) $profile['age'];
+            }
+            $data['synthetic_profile_encrypted'] = array_any($profile, fn ($value) => $value !== null) ? $profile : null;
+            unset($data['synthetic_profile']);
         }
         $reason = $request->exists('alasan_drop_out') ? ($data['alasan_drop_out'] ?? null) : $participant?->alasan_drop_out;
         if ($state === 'DROP_OUT' && (! is_string($reason) || trim($reason) === '')) {
@@ -225,6 +242,10 @@ class EnrollmentController extends Controller
         if ($editor) {
             // Authorize before loading the relationship or reading encrypted casts.
             Gate::authorize('viewContact', $participant);
+            if (SyntheticUatPublication::isIsolated() && str_starts_with($participant->kode, 'SYN-UAT-')
+                && $participant->versi_consent === 'SYNTHETIC-UAT') {
+                $data['synthetic_profile'] = $participant->synthetic_profile_encrypted;
+            }
             $contact = $participant->contact;
             $data['alasan_drop_out'] = $participant->alasan_drop_out;
             $data['baseline_locked'] = $this->history($participant);
