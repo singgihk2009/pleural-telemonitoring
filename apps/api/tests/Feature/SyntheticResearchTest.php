@@ -33,6 +33,60 @@ class SyntheticResearchTest extends TestCase
             HealthItuesPreview::summarize([], $definition)['overall']);
     }
 
+    public function test_exact_discharge_lookup_is_minimal_and_isolated(): void
+    {
+        $db = DB::connection();
+        $schema = $db->getDatabaseName();
+        if ($db->getDriverName() !== 'mysql' || ! str_ends_with($schema, '_test')) {
+            $this->markTestSkipped('Use disposable MySQL.');
+        }
+        $environment = app()->environment();
+        DB::beginTransaction();
+        try {
+            $researcher = StaffUser::factory()->create();
+            $researcher->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
+            $assessor = StaffUser::factory()->create();
+            $assessor->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENILAI_HASIL']));
+            $participant = Participant::factory()->create([
+                'kode' => 'SYN-UAT-35', 'versi_consent' => 'SYNTHETIC-UAT', 'tanggal_pulang' => '2026-11-01',
+                'synthetic_profile_encrypted' => ['full_name' => 'Fiktif 35'],
+            ]);
+            foreach (range(100, 129) as $suffix) {
+                Participant::factory()->create([
+                    'kode' => 'SYN-UAT-35'.$suffix, 'versi_consent' => 'SYNTHETIC-UAT', 'tanggal_pulang' => '2026-11-02',
+                ]);
+            }
+            Participant::factory()->create(['kode' => 'SYN-UAT-EXCLUDED-35', 'versi_consent' => 'OTHER']);
+            $patient = PatientCredential::factory()->create(['responden_id' => $participant->id]);
+            $path = '/research/synthetic-data/participant-discharge';
+            $code = ['participant_code' => $participant->kode];
+
+            config(['assessment.synthetic_uat' => true]);
+            $this->api($researcher, 'POST', $path, $code)->assertNotFound();
+            app()->instance('env', 'uat');
+            $this->api($researcher, 'POST', $path, $code)->assertNotFound();
+            // PDO continues to use the disposable test schema.
+            $db->setDatabaseName('telenapas_synthetic_uat_test');
+            $this->api($researcher, 'POST', $path, $code)->assertOk()
+                ->assertExactJson(['data' => $code + ['discharge_date_wib' => '2026-11-01']])
+                ->assertHeader('Cache-Control', 'no-store, private');
+            foreach (['SYN-UAT-3', 'SYN-UAT-EXCLUDED-35', 'SYN-UAT-%'] as $missing) {
+                $this->api($researcher, 'POST', $path, ['participant_code' => $missing])->assertNotFound();
+            }
+            foreach ([[], ['participant_code' => []], ['participant_code' => str_repeat('x', 33)]] as $invalid) {
+                $this->api($researcher, 'POST', $path, $invalid)->assertUnprocessable()->assertJsonValidationErrors('participant_code');
+            }
+            $this->api($patient, 'POST', $path, $code)->assertForbidden();
+            $this->api($assessor, 'POST', $path, $code)->assertForbidden();
+            Auth::forgetGuards();
+            $this->postJson('/api/v1'.$path, $code)->assertUnauthorized();
+        } finally {
+            app()->instance('env', $environment);
+            $db->setDatabaseName($schema);
+            DB::rollBack();
+        }
+    }
+
     public function test_synthetic_review_export_and_outcomes_are_isolated_and_audited(): void
     {
         $db = DB::connection();
@@ -50,6 +104,9 @@ class SyntheticResearchTest extends TestCase
             $assessor->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENILAI_HASIL']));
             $assessor->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
             $intervention = Participant::factory()->create(['kode' => 'SYN-UAT-PR29-I', 'versi_consent' => 'SYNTHETIC-UAT', 'tanggal_pulang' => '2026-11-01']);
+            $intervention->update(['synthetic_profile_encrypted' => [
+                'full_name' => 'FIKTIF PROFIL 35', 'diagnosis' => 'DIAGNOSIS FIKTIF 35',
+            ]]);
             $later = Participant::factory()->create(['kode' => 'SYN-UAT-PR29-L', 'versi_consent' => 'SYNTHETIC-UAT', 'tanggal_pulang' => '2026-10-31']);
             $control = Participant::factory()->create(['kode' => 'SYN-UAT-PR29-C', 'versi_consent' => 'SYNTHETIC-UAT', 'kelompok' => 'KONTROL', 'tanggal_pulang' => '2026-11-01']);
             $excluded = Participant::factory()->create(['kode' => 'SYN-UAT-PR29-EXCLUDED', 'versi_consent' => 'OTHER']);
@@ -116,6 +173,9 @@ class SyntheticResearchTest extends TestCase
                 $this->assertStringNotContainsString($excluded->kode, $csv);
                 $this->assertStringNotContainsString($intervention->id, $csv);
                 $this->assertStringNotContainsString($researcher->email, $csv);
+                $this->assertStringNotContainsString('FIKTIF PROFIL 35', $csv);
+                $this->assertStringNotContainsString('DIAGNOSIS FIKTIF 35', $csv);
+                $this->assertStringNotContainsString('synthetic_profile', $csv);
                 $this->assertStringNotContainsString('1.50', $csv);
                 $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_research.export_requested',
                     'entity_id' => $dataset, 'actor_id' => $researcher->id]);

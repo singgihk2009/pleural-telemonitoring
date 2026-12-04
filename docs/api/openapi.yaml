@@ -2082,6 +2082,41 @@ paths:
         '403': *id006
         '404': {description: Synthetic UAT is unavailable.}
         '429': *id007
+  /api/v1/research/synthetic-data/participant-discharge:
+    post:
+      operationId: lookupSyntheticParticipantDischarge
+      summary: Look up a synthetic participant's discharge date by exact study code
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [participant_code]
+              properties:
+                participant_code: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '200':
+          description: Only the study code and discharge date are returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [participant_code, discharge_date_wib]
+                    properties:
+                      participant_code: {type: string}
+                      discharge_date_wib: {type: [string, 'null'], format: date}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT is unavailable or the participant was not found.}
+        '422': {description: Invalid participant code.}
+        '429': *id007
   /api/v1/research/synthetic-data/outcomes:
     get:
       operationId: listSyntheticOutcomes

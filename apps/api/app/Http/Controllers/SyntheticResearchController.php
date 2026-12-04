@@ -44,6 +44,20 @@ class SyntheticResearchController extends Controller
         return $this->page($page, fn ($row) => SyntheticResearchData::outcome($row));
     }
 
+    public function participantDischarge(Request $request, SecurityAudit $audit): JsonResponse
+    {
+        $this->authorizeResearch();
+        $data = $request->validate(['participant_code' => ['required', 'string', 'max:32']]);
+        $participant = SyntheticResearchData::participants()
+            ->where('kode', $data['participant_code'])->firstOrFail(['kode', 'tanggal_pulang']);
+        $audit->record($request, 'synthetic_outcomes.participant_discharge_viewed', 'AUTHORIZED', entityType: 'synthetic_outcome');
+
+        return response()->json(['data' => [
+            'participant_code' => $participant->kode,
+            'discharge_date_wib' => $participant->tanggal_pulang?->toDateString(),
+        ]])->header('Cache-Control', 'no-store, private');
+    }
+
     public function recordOutcome(Request $request, SecurityAudit $audit): JsonResponse
     {
         $this->authorizeResearch();

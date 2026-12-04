@@ -305,9 +305,15 @@ test('an AKTIF credential with another revision never reveals the superseded PIN
 test('an open one-time display hides immediately during revision verification and clears if superseded', async () => {
   mount()
   await issue()
-  revision = revisionB
-  fireEvent(window, new Event('focus'))
+  let finishVerification!: (response: Response) => void
+  handler = (method) => method === 'GET'
+    ? new Promise<Response>(resolve => { finishVerification = resolve })
+    : undefined
+  const beforeFocus = calls.length
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(calls).toHaveLength(beforeFocus + 1)
   expect(screen.queryByText('000042')).toBeNull()
+  await act(async () => finishVerification(json({ data: { status: 'AKTIF', revision: revisionB } })))
   await screen.findByRole('alert')
   expect(screen.queryByRole('region', { name: 'PIN Android berhasil diterbitkan' })).toBeNull()
 })

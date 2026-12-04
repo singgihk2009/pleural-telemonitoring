@@ -91,6 +91,7 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         ->whereIn('dataset', ['participants', 'daily'])->middleware('throttle:assessment');
     Route::prefix('research/synthetic-data')->middleware('throttle:assessment')->group(function () {
         Route::get('/health-itues-preview', [SyntheticResearchController::class, 'preview']);
+        Route::post('/participant-discharge', [SyntheticResearchController::class, 'participantDischarge']);
         Route::get('/outcomes', [SyntheticResearchController::class, 'outcomes']);
         Route::post('/outcomes', [SyntheticResearchController::class, 'recordOutcome']);
         Route::get('/exports/{dataset}', [SyntheticResearchController::class, 'export']);

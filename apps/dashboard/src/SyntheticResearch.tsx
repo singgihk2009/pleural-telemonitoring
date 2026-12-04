@@ -65,10 +65,10 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
     const target = code.trim()
     if (readmission !== 'yes' || !target) return
     const controller = new AbortController()
-    request<{data: {kode: string; tanggal_pulang: string}[]}>('/research/participants/search',
-      session.token, 'POST', {search: target}, controller.signal)
+    request<{data: {participant_code: string; discharge_date_wib: string | null}}>('/research/synthetic-data/participant-discharge',
+      session.token, 'POST', {participant_code: target}, controller.signal)
       .then(({data}) => {
-        if (!controller.signal.aborted) setDischarge({code: target, date: data.find(row => row.kode === target)?.tanggal_pulang ?? null})
+        if (!controller.signal.aborted) setDischarge({code: target, date: data.discharge_date_wib})
       })
       .catch(err => {
         if (controller.signal.aborted) return

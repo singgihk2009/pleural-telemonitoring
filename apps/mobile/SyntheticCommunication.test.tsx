@@ -66,8 +66,12 @@ test('local plans deduplicate existing alarms and cancel only app-owned stale al
 });
 
 
-test('readmission uses the Android picker with the discharge date as an inclusive lower bound', async () => {
+test.each([
+  ['2026-01-02T16:59:59Z', 2],
+  ['2026-01-02T17:00:00Z', 3],
+])('readmission picker uses the WIB date at %s and preserves the selection on cancel', async (instant, wibDay) => {
   const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(instant));
   try {
     const api = jest.fn().mockResolvedValue({ synthetic_uat: true, data: [], meta: { last_page: 1 } });
     await mount(api, <IncidentReports />, { id: 'SYN-UAT-35', status: 'AKTIF', tanggal_pulang: '2026-01-01' });
@@ -76,13 +80,22 @@ test('readmission uses the Android picker with the discharge date as an inclusiv
     await fireEvent.press(screen.getByRole('button', { name: 'Pilih tanggal rawat inap kembali (WIB)' }));
     const picker = jest.mocked(DateTimePickerAndroid.open).mock.calls.at(-1)![0];
     expect(picker.minimumDate).toEqual(new Date(2026, 0, 1, 12));
-    expect(picker.maximumDate).toBeInstanceOf(Date);
+    expect(picker.maximumDate).toEqual(new Date(2026, 0, wibDay, 12));
     const event = { type: 'set' as const, nativeEvent: { timestamp: 0, utcOffset: 0 } };
     await act(() => picker.onValueChange!(event, new Date(2025, 11, 31, 12)));
     expect(screen.queryByRole('button', { name: /Tanggal rawat inap kembali:/ })).toBeNull();
+    await act(() => picker.onValueChange!(event, new Date(2026, 0, wibDay + 1, 12)));
+    expect(screen.queryByRole('button', { name: /Tanggal rawat inap kembali:/ })).toBeNull();
     await act(() => picker.onValueChange!(event, new Date(2026, 0, 1, 12)));
+    const selected = screen.getByRole('button', { name: /Tanggal rawat inap kembali: 1 Januari 2026/ });
+    await fireEvent.press(selected);
+    const reopened = jest.mocked(DateTimePickerAndroid.open).mock.calls.at(-1)![0];
+    expect(reopened.value).toEqual(new Date(2026, 0, 1, 12));
+    // The native dismissal branch never invokes onValueChange.
+    await act(() => reopened.onDismiss?.());
     expect(screen.getByRole('button', { name: /Tanggal rawat inap kembali: 1 Januari 2026/ })).toBeTruthy();
   } finally {
+    clock.mockRestore();
     platform.restore();
   }
 });
