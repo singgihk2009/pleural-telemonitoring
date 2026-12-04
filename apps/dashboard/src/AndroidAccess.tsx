@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, errorMessage, request } from './api'
 import type { Enrollment, Session } from './api'
 import { generatePin } from './pin'
@@ -184,7 +184,8 @@ function CredentialPanel({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [mutating])
-  useEffect(() => {
+  // Subscribe before the revealed PIN can be painted or receive a focus event.
+  useLayoutEffect(() => {
     if (!pin || pin.owner !== session.token) return
     const operation = pin.revision
     const run = generation.current
