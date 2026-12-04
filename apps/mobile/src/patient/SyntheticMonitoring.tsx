@@ -30,7 +30,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
       if (!response.synthetic_uat) throw new Error('Unexpected monitoring profile');
       if (active) { setStatus(response.data); setError(''); }
     }).catch(() => {
-      if (active) setError('Monitoring sintetis belum dapat dimuat.');
+      if (active) setError('Hasil pemantauan belum dapat dimuat.');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [api, reload]);
@@ -58,9 +58,9 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
     }
   }
   const finding = repeat ? receipt ?? (!status?.repeat ? status?.reassessment : null) : status?.latest;
-  return <Frame title={repeat ? 'VAS ulang simulasi' : 'Hasil monitoring simulasi'} step="UAT SINTETIS" help={false}>
+  return <Frame title={repeat ? 'Isi Ulang Skala Sesak' : 'Hasil Pemantauan'} help={false}>
     <Notice>Simulasi pengujian. Hasil ini tidak digunakan untuk keputusan perawatan.</Notice>
-    {loading && <Copy>Memuat status simulasi…</Copy>}
+    {loading && <Copy>Memuat hasil pemantauan…</Copy>}
     {error && <Notice>{error}</Notice>}
     {finding && <Card>
       <Heading>{finding.level.replaceAll('_', ' ')}</Heading>

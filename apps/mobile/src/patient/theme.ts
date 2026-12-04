@@ -54,15 +54,8 @@ export const styles = StyleSheet.create({
   helpItem: { flex: 1, minWidth: 140 },
   top: { backgroundColor: colors.navy, paddingHorizontal: 22, paddingVertical: 20 },
   wordmark: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  mark: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    backgroundColor: '#DDEDFC',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  markText: { fontWeight: '800', fontSize: 20, color: colors.blue },
+  mark: { width: 48, height: 48, borderRadius: 12, flexShrink: 0 },
+  loginLogo: { width: '100%', maxWidth: 200, aspectRatio: 500 / 439, alignSelf: 'center', borderRadius: 12 },
   brand: { fontSize: 23, fontWeight: '800', lineHeight: 30, color: 'white' },
   subBrand: { color: '#D5E4F5', fontSize: 16 },
   titleRow: {

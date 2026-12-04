@@ -66,34 +66,40 @@ test('local plans deduplicate existing alarms and cancel only app-owned stale al
 });
 
 
-test.each([
-  ['2026-01-02T16:59:59Z', 2],
-  ['2026-01-02T17:00:00Z', 3],
-])('readmission picker uses the WIB date at %s and preserves the selection on cancel', async (instant, wibDay) => {
+test.each<[string, string, number]>([
+  ['Rawat Inap', '2026-01-02T16:59:59Z', 2],
+  ['Rawat Inap', '2026-01-02T17:00:00Z', 3],
+  ['Kunjungan IGD', '2026-01-02T16:59:59Z', 2],
+  ['Tindakan Ulang', '2026-01-02T17:00:00Z', 3],
+])('%s uses the WIB date at %s and preserves the selection on cancel', async (kind, instant, wibDay) => {
   const platform = jest.replaceProperty(Platform, 'OS', 'android');
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.parse(instant));
   try {
     const api = jest.fn().mockResolvedValue({ synthetic_uat: true, data: [], meta: { last_page: 1 } });
     await mount(api, <IncidentReports />, { id: 'SYN-UAT-35', status: 'AKTIF', tanggal_pulang: '2026-01-01' });
-    await fireEvent.press(await screen.findByRole('button', { name: 'Rawat inap' }));
+    await fireEvent.press(await screen.findByRole('button', { name: kind }));
     expect(screen.queryByLabelText('Tanggal WIB')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Pilih tanggal rawat inap kembali (WIB)' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Pilih Tanggal Kejadian' }));
     const picker = jest.mocked(DateTimePickerAndroid.open).mock.calls.at(-1)![0];
-    expect(picker.minimumDate).toEqual(new Date(2026, 0, 1, 12));
+    expect(picker.minimumDate).toEqual(kind === 'Rawat Inap' ? new Date(2026, 0, 1, 12) : undefined);
     expect(picker.maximumDate).toEqual(new Date(2026, 0, wibDay, 12));
     const event = { type: 'set' as const, nativeEvent: { timestamp: 0, utcOffset: 0 } };
+    await act(() => picker.onValueChange!(event, undefined as unknown as Date));
+    await act(() => picker.onValueChange!(event, new Date(NaN)));
+    expect(screen.queryByRole('button', { name: /Tanggal kejadian:/ })).toBeNull();
     await act(() => picker.onValueChange!(event, new Date(2025, 11, 31, 12)));
-    expect(screen.queryByRole('button', { name: /Tanggal rawat inap kembali:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Tanggal kejadian:/ }) !== null).toBe(kind !== 'Rawat Inap');
     await act(() => picker.onValueChange!(event, new Date(2026, 0, wibDay + 1, 12)));
-    expect(screen.queryByRole('button', { name: /Tanggal rawat inap kembali:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Tanggal kejadian:/ }) !== null).toBe(kind !== 'Rawat Inap');
     await act(() => picker.onValueChange!(event, new Date(2026, 0, 1, 12)));
-    const selected = screen.getByRole('button', { name: /Tanggal rawat inap kembali: 1 Januari 2026/ });
+    const selected = screen.getByRole('button', { name: /Tanggal kejadian: 1 Januari 2026/ });
     await fireEvent.press(selected);
     const reopened = jest.mocked(DateTimePickerAndroid.open).mock.calls.at(-1)![0];
     expect(reopened.value).toEqual(new Date(2026, 0, 1, 12));
     // The native dismissal branch never invokes onValueChange.
     await act(() => reopened.onDismiss?.());
-    expect(screen.getByRole('button', { name: /Tanggal rawat inap kembali: 1 Januari 2026/ })).toBeTruthy();
+    await act(() => reopened.onValueChange!(event, new Date(2026, 0, 2, 12)));
+    expect(screen.getByRole('button', { name: /Tanggal kejadian: 1 Januari 2026/ })).toBeTruthy();
   } finally {
     clock.mockRestore();
     platform.restore();

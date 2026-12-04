@@ -55,7 +55,7 @@ export function EducationCatalog() {
   }
 
   const showDetail = !offline && !loading && !failed && selected !== null && detail?.code === selected;
-  return <Frame title={showDetail ? detail.title : 'Materi Edukasi'} step="F7 · MATERI PENELITIAN"
+  return <Frame title={showDetail ? detail.title : 'Materi Edukasi'}
     onBack={selected === null ? undefined : () => select(null)}>
     {offline ? <Notice>Koneksi internet diperlukan untuk membuka materi eksternal. Katalog dimuat kembali saat koneksi tersedia.</Notice>
       : failed ? <><Notice>Materi belum dapat dimuat.</Notice><Button title="Coba lagi" onPress={() => setRetry(n=>n+1)} /></>

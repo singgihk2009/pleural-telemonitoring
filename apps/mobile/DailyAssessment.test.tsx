@@ -52,7 +52,7 @@ test('loads approved content, requires an explicit VAS and required answers, con
 test('missing approved instrument shows unavailable with no wireframe answer submission', async () => {
   api.mockResolvedValue({ data: { ...status, available: false, can_submit: false, questionnaire: null } });
   await mount();
-  await screen.findByText(/Assessment belum tersedia/);
+  await screen.findByText(/Pengisian harian belum tersedia/);
   expect(screen.queryByRole('adjustable')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Kirim isian' })).toBeNull();
 });
@@ -60,7 +60,7 @@ test('missing approved instrument shows unavailable with no wireframe answer sub
 test('loading and failed status are retryable without offering invented choices', async () => {
   let reject!: (error: Error) => void;
   api.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
-  await mount(); expect(screen.getByLabelText('Memuat assessment')).toBeTruthy();
+  await mount(); expect(screen.getByLabelText('Memuat pengisian harian…')).toBeTruthy();
   await act(() => reject(new ApiError(0, 'offline')));
   await screen.findByRole('button', { name: 'Muat ulang status' });
   await fireEvent.press(screen.getByRole('button', { name: 'Muat ulang status' }));
@@ -137,7 +137,7 @@ test('history plots one server point and preserves patient-friendly paginated de
   await screen.findByText('Baseline: 0 mm');
   await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width: 250 } } });
   expect(screen.getAllByTestId('history-vas-point')).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Hari 1, Tersimpan di server, VAS 0 mm' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hari 1, Diterima, skala sesak 0 mm' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hari 2, Hari ini belum diisi' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Hari 30, Mendatang' })).toBeDisabled();
   expect(screen.getByText('Pertanyaan versi historis: Jawaban historis')).toBeTruthy();
@@ -159,7 +159,7 @@ test('history renders all 30 points and opens the selected confirmed day', async
   await fireEvent(screen.getByTestId('history-vas-plot'), 'layout', { nativeEvent: { layout: { width: 250 } } });
   expect(screen.getAllByTestId('history-vas-point')).toHaveLength(30);
   expect(screen.getByText('VAS 29 mm · Pasien')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Hari 1, Tersimpan di server, VAS 0 mm' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Hari 1, Diterima, skala sesak 0 mm' }));
   expect(screen.getByText('VAS 0 mm · Pasien')).toBeTruthy();
 });
 

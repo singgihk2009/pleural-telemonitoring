@@ -61,7 +61,7 @@ function Login({ onSignedIn, notice }: { onSignedIn: (session: Session) => void;
   return (
     <main className="login-page">
       <section className="login-story">
-        <Brand />
+        <Brand login />
         <div>
           <span className="eyebrow">PENELITIAN TELENAPAS</span>
           <h1>

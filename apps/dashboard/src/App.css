@@ -18,16 +18,14 @@
 .brand-mark {
   width: 40px;
   height: 40px;
-  display: grid;
-  place-items: center;
-  background: #6b5de3;
-  border: 1px solid #9487f5;
+  object-fit: contain;
+  flex-shrink: 0;
   border-radius: 12px;
-  box-shadow: 0 3px 13px #050c1b22;
 }
-.brand-mark svg {
-  width: 32px;
-  height: 32px;
+.brand-lockup {
+  width: min(174px, 100%);
+  height: auto;
+  border-radius: 12px;
 }
 .eyebrow {
   display: block;

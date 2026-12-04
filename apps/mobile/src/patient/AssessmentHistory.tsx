@@ -122,7 +122,7 @@ function History() {
   const failed = loaded?.failed || (loaded?.data && !trend);
   const byDay = new Map(trend?.data.map(entry => [entry.study_day, entry]));
   const selected = byDay.get(selectedDay ?? 0) ?? trend?.data.at(-1);
-  return <Frame title="Riwayat 30 hari" step="F9 · RIWAYAT">
+  return <Frame title="Riwayat 30 hari">
     {failed ? <>
       <Notice>Riwayat harian tidak dapat dimuat.</Notice>
       <Button title="Coba muat riwayat" onPress={() => setRetry(n => n + 1)} />
@@ -139,7 +139,7 @@ function History() {
                 const entry = byDay.get(day);
                 const current = trend.meta.study_day;
                 const symbol = entry ? '✓' : current === null ? '?' : day === current ? '•' : day < current ? '–' : '○';
-                const status = entry ? `Tersimpan di server, VAS ${entry.vas_mm} mm` : current === null ? 'Hari belum diketahui' : day === current ? 'Hari ini belum diisi' : day < current ? 'Hari lalu tanpa isian' : 'Mendatang';
+                const status = entry ? `Diterima, skala sesak ${entry.vas_mm} mm` : current === null ? 'Hari belum diketahui' : day === current ? 'Hari ini belum diisi' : day < current ? 'Hari lalu tanpa isian' : 'Mendatang';
                 const isSelected = selected?.study_day === day;
                 return <Pressable key={day} accessibilityRole="button" accessibilityLabel={`Hari ${day}, ${status}`}
                   accessibilityState={{ disabled: !entry, selected: isSelected }} disabled={!entry} onPress={() => setSelectedDay(day)}

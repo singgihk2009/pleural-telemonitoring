@@ -57,7 +57,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
   async function verifyServerMode() {
     if (process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true') {
       const { profile } = await request<{ profile: string }>('/research-pilot/profile');
-      if (profile !== 'TELENAPAS_RESEARCH_PILOT') throw new ApiError(404, 'API pilot penelitian belum aktif.');
+      if (profile !== 'TELENAPAS_RESEARCH_PILOT') throw new ApiError(404, 'Layanan penelitian belum tersedia. Hubungi tim penelitian.');
       return;
     }
     if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT) return;
@@ -67,7 +67,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 0) throw error;
     }
-    throw new ApiError(404, 'API sintetis TeleNapas belum aktif. Minta administrator memeriksa lingkungan UAT.');
+    throw new ApiError(404, 'Layanan uji TeleNapas belum tersedia. Hubungi tim penelitian.');
   }
   async function identity(session: Session): Promise<Profile> {
     if (Date.parse(session.expires) <= Date.now())
@@ -171,7 +171,7 @@ export function PatientProvider({ children }: PropsWithChildren) {
     let committed = false;
     try {
       if (process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !code.trim().startsWith('SYN-UAT-'))
-        throw new ApiError(400, 'Gunakan kode peserta sintetis SYN-UAT-.');
+        throw new ApiError(400, 'Gunakan kode uji yang diberikan tim penelitian.');
       await verifyServerMode();
       if (run !== generation.current) return;
       const response = await request<{

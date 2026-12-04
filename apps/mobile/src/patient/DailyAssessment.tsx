@@ -82,7 +82,7 @@ function DailyForm() {
     const saved = durable?.record;
     if (!saved || saved.state !== 'DRAFT' || durable.writing || durable.syncing || busyRef.current) return;
     const id = saved.body.submission_id;
-    Alert.alert('Buang draf yang belum dikirim?', `Draf tanggal ${saved.body.date_wib} WIB belum diantrekan. Membuangnya menghilangkan jawaban lokal yang belum dikirim dan tidak dapat dipulihkan. Setelah pembuangan terverifikasi, aplikasi memeriksa tanggal, instrumen, dan kelayakan terbaru dari server.`, [
+    Alert.alert('Buang draf yang belum dikirim?', `Draf tanggal ${saved.body.date_wib} WIB belum diantrekan. Membuangnya menghilangkan jawaban lokal yang belum dikirim dan tidak dapat dipulihkan. Setelah itu aplikasi memeriksa apakah Anda bisa mengisi lagi.`, [
       { text: 'Batal', style: 'cancel' }, { text: 'Buang draf', style: 'destructive', onPress: () => {
         void durable.discardDraft(id).then(removed => {
           if (!removed || !mounted.current) return;
@@ -94,7 +94,7 @@ function DailyForm() {
     ]);
   }
   function discard() {
-    Alert.alert('Buang isian lokal?', 'Isian yang belum tersinkron tidak dapat dipulihkan. Ini tidak membatalkan permintaan yang mungkin sudah tersimpan di server. Periksa riwayat terlebih dahulu.', [
+    Alert.alert('Buang isian lokal?', 'Isian yang belum tersinkron tidak dapat dipulihkan. Isian yang mungkin sudah diterima tetap tersimpan. Periksa riwayat terlebih dahulu.', [
       { text: 'Batal', style: 'cancel' }, { text: 'Buang lokal', style: 'destructive', onPress: () => {
         void durable?.discard(true).then(() => { setSuccess(null); setAttempt(false); setValue(null); setAnswers({}); setFilledBy(null); setState(null); setStep('vas'); setLoading(true); setRevision(r => r + 1); });
       } },
@@ -159,9 +159,9 @@ function DailyForm() {
       onBack={durable?.enabled && attempt ? () => router.replace('/') : busy || attempt ? () => {} : step !== 'vas' ? () => setStep(step === 'confirm' ? 'symptoms' : 'vas') : undefined}>
       {!visible ? <Notice>Isian disembunyikan saat aplikasi tidak aktif.</Notice> : <>
         {(durable?.error || error) ? <Notice>{durable?.error || error}</Notice> : null}
-        {!!durable?.lockedPredecessors && <Notice>Ada salinan lokal dari kredensial sebelumnya yang tetap terkunci. Periksa riwayat server dan kebijakan pemulihan bersama tim penelitian. Tidak ada isian lama yang dihapus otomatis.</Notice>}
-        {durable && !durable.available && <Notice>Server atau kredensial ini belum mendukung antrean terenkripsi. Gunakan hanya saat online; isian belum tersimpan sampai ada tanda terima server.</Notice>}
-        {durable?.enabled && <Notice>{durable.writing ? 'Menyimpan perubahan ke penyimpanan aman. Tunggu sebelum menutup aplikasi.' : !durable.record ? 'Penyimpanan terenkripsi siap. Belum ada draf lokal.' : durable.record.state === 'SYNCED' ? 'Tanda terima server diverifikasi.' : 'Draf/antrean disimpan terenkripsi pada perangkat. Belum tersimpan di server sampai ada tanda terima. Validitas versi dan tanggal diperiksa saat sinkronisasi.'}</Notice>}
+        {!!durable?.lockedPredecessors && <Notice>Isian dari akses sebelumnya masih tersimpan dan terkunci. Periksa riwayat dan hubungi tim penelitian.</Notice>}
+        {durable && !durable.available && <Notice>Isian hanya dapat dikirim saat tersambung ke internet. Tunggu konfirmasi sebelum menutup aplikasi.</Notice>}
+        {durable?.enabled && <Notice>{durable.writing ? 'Menyimpan perubahan ke penyimpanan aman. Tunggu sebelum menutup aplikasi.' : !durable.record ? 'Belum ada draf di ponsel ini.' : durable.record.state === 'SYNCED' ? 'Pengiriman dikonfirmasi.' : 'Isian tersimpan aman di ponsel. Pengiriman belum dikonfirmasi.'}</Notice>}
         {durable?.record?.state === 'DRAFT' && <Card>
           <Copy>Draf belum dikirim · tanggal {durable.record.body.date_wib} WIB.</Copy>
           <Copy>Jika tanggal telah berganti, buang draf dengan konfirmasi untuk memeriksa pengisian hari ini. Jawaban lokal yang belum dikirim akan hilang; tanggal dan identitas draf tidak diubah otomatis.</Copy>
@@ -169,23 +169,23 @@ function DailyForm() {
         </Card>}
         {durable?.record && !['DRAFT','SYNCED'].includes(durable.record.state) && <Card>
           <Copy>{stateText[durable.record.state]}. {reasonText[durable.record.reason ?? ''] ?? ''}</Copy>
-          <Copy>Permintaan lama tidak diubah. Isian terlambat/versi berubah perlu rekonsiliasi, bukan perubahan tanggal otomatis.</Copy>
+          <Copy>Isian lama tetap tersimpan dengan tanggal aslinya. Periksa riwayat sebelum mengisi lagi.</Copy>
           {durable.record.nextAttemptAt > 0 && <Copy>Percobaan berikutnya paling cepat {new Date(durable.record.nextAttemptAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB. {['REJECTED','RECONCILIATION_REQUIRED'].includes(durable.record.state) ? 'Ini hanya waktu pemeriksaan manual. Tidak ada pengiriman otomatis dari karantina.' : 'Setelah lima percobaan otomatis, periksa kembali secara manual.'}</Copy>}
-          <Button title="Periksa server / sinkronkan" secondary disabled={patient.offline || durable.syncing || durable.writing} onPress={() => { void durable.synchronize(true); }} />
+          <Button title="Periksa pengiriman" secondary disabled={patient.offline || durable.syncing || durable.writing} onPress={() => { void durable.synchronize(true); }} />
           <Button title="Buang isian lokal…" secondary disabled={durable.syncing || durable.writing} onPress={discard} />
         </Card>}
-        {loading ? <ActivityIndicator accessibilityLabel="Memuat assessment" /> : success ? <Card>
+        {loading ? <ActivityIndicator accessibilityLabel="Memuat pengisian harian…" /> : success ? <Card>
           <Heading>Isian berhasil tersimpan</Heading>
           <Copy>Hari {success.study_day} · {success.date_wib}</Copy>
-          <Copy>Diterima server: {new Date(success.received_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</Copy>
+          <Copy>Diterima: {new Date(success.received_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</Copy>
           <Copy>Ini bukti penyimpanan, bukan hasil penilaian klinis. Tidak ada klasifikasi atau peringatan otomatis.</Copy>
           <Button title="Lihat riwayat" onPress={() => router.replace('/history')} />
-          {durable?.enabled && <Button title="Mulai isian baru / periksa tanggal server" secondary onPress={discard} />}
+          {durable?.enabled && <Button title="Periksa pengisian hari ini" secondary onPress={discard} />}
         </Card> : !state ? <Button title="Muat ulang status" onPress={reload} /> : state.submitted ? <Card>
           <Heading>Isian hari ini sudah tersimpan</Heading>
           <Copy>Hari {state.submitted.study_day} · {state.submitted.date_wib}</Copy>
           <Button title="Lihat riwayat" onPress={() => router.push('/history')} />
-        </Card> : !state.available || !questionnaire ? <Notice>Assessment belum tersedia. Instrumen dan jadwal yang disetujui peneliti belum tersedia dari server.</Notice>
+        </Card> : !state.available || !questionnaire ? <Notice>Pengisian harian belum tersedia. Hubungi tim penelitian jika Anda memerlukan bantuan.</Notice>
           : state.study_day === null ? <Notice>Tanggal pulang belum tercatat. Hubungi tim penelitian sebelum mengisi.</Notice>
           : !state.can_submit ? <Notice>Pengisian tidak tersedia pada hari penelitian ini.</Notice>
           : step === 'vas' ? <>
@@ -193,7 +193,6 @@ function DailyForm() {
             <VasControl value={value} onChange={value => change({ value })} />
             <Button title="Lanjut" disabled={value === null} onPress={() => setStep('symptoms')} />
           </> : step === 'symptoms' ? <>
-            <Copy>Versi instrumen: {questionnaire.version}</Copy>
             {questionnaire.questions.map(q => <Card key={q.code}>
               <Heading>{q.label}{q.required ? ' *' : ' (opsional)'}</Heading>
               <View style={{ gap: 12 }}>{q.options.map(option => <Button key={option.id}
@@ -223,7 +222,7 @@ function DailyForm() {
             <Button title="Ubah isian" secondary disabled={busy || attempt} onPress={() => setStep('symptoms')} />
             {!busy && attempt && !durable?.enabled && <Button title="Muat ulang status" secondary onPress={reload} />}
           </Card>}
-        {busy && <Notice>Menunggu server. Jangan tutup layar. Menutup aplikasi tidak membatalkan penyimpanan server.</Notice>}
+        {busy && <Notice>Menunggu konfirmasi pengiriman. Jangan tutup layar. Jika layar sudah ditutup, periksa riwayat sebelum mengirim ulang.</Notice>}
       </>}
     </Frame>
   );

@@ -334,6 +334,7 @@ test('expired sessions remove participant data and return to login', async () =>
     path === '/research/participants/search' ? json({ message: 'Unauthorized.' }, 401) : undefined
   fireEvent.click(screen.getByRole('button', { name: 'Muat ulang daftar' }))
   await screen.findByRole('heading', { name: 'Selamat datang kembali' })
+  expect(screen.getByRole('img', { name: 'TeleNapas' }).getAttribute('src')).toContain('telenapas-logo.png')
   expect(screen.queryByText(participant.kode)).toBeNull()
 })
 

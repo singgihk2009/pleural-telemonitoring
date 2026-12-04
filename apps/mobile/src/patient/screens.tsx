@@ -12,7 +12,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import { Redirect, router } from 'expo-router';
 import { usePatient } from './context';
 import { studyDay } from './api';
-import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
+import { Button, Card, Copy, Frame, Heading, LoginLogo, Notice } from './ui';
 import { colors, styles } from './theme';
 
 function useDays() {
@@ -65,9 +65,10 @@ function Login() {
     await session.login(code, secret);
   }
   return (
-    <Frame title="Selamat datang" step="F1 · MASUK" back={false}>
+    <Frame title="Selamat datang" step="MASUK" back={false}>
+      <LoginLogo />
       <Copy style={styles.muted}>{process.env.EXPO_PUBLIC_SYNTHETIC_UAT
-        ? 'UAT sintetis. Masuk dengan akun uji dari tim penelitian.'
+        ? 'Mode uji. Gunakan akun dan data contoh dari tim penelitian. Jangan masukkan nama, kontak, atau nomor rekam medis asli.'
         : 'Masuk dengan akun yang diberikan tim penelitian.'}</Copy>
       {session.message ? <Notice>{session.message}</Notice> : null}
       <Card>
@@ -135,7 +136,7 @@ export function AcknowledgementScreen() {
   if (!session.session) return <Redirect href="/" />;
   if (session.acknowledged) return <Redirect href="/" />;
   return (
-    <Frame title="Pernyataan awal" step="F2 · SEBELUM MULAI" back={false}>
+    <Frame title="Pernyataan awal" step="SEBELUM MULAI" back={false}>
       <Card style={{ backgroundColor: '#FFF2CF', borderColor: '#D6AF47' }}>
         <Copy style={{ fontSize: 36, lineHeight: 44, fontWeight: '800', textAlign: 'center' }}>
           !
@@ -168,7 +169,7 @@ function Home() {
   const closed = day !== null && day > 30;
   const queue = useOfflineQueue();
   return (
-    <Frame title={closed ? 'Pemantauan selesai' : 'Beranda'} step={process.env.EXPO_PUBLIC_SYNTHETIC_UAT ? 'UAT SINTETIS' : 'PEMANTAUAN ANDA'} back={false}>
+    <Frame title={closed ? 'Pemantauan selesai' : 'Beranda'} step="PEMANTAUAN ANDA" back={false}>
       <Card style={{ backgroundColor: '#E6EFFA' }}>
         <Heading>
           {day === null
@@ -188,8 +189,8 @@ function Home() {
         </Copy>
       </Card>
       {queue?.record && <Card>
-        <Copy>Antrean perangkat: {queue.record.state === 'SYNCED' ? 'tanda terima server sudah diverifikasi' : 'isian lokal, belum dikonfirmasi server'} · {queue.record.body.date_wib}</Copy>
-        <Button title="Buka draf / rekonsiliasi" secondary onPress={() => router.push('/daily')} />
+        <Copy>Isian harian: {queue.record.state === 'SYNCED' ? 'pengiriman dikonfirmasi' : 'tersimpan di ponsel, pengiriman belum dikonfirmasi'} · {queue.record.body.date_wib}</Copy>
+        <Button title="Periksa isian tersimpan" secondary onPress={() => router.push('/daily')} />
       </Card>}
       {!closed && (
         <>
@@ -200,10 +201,10 @@ function Home() {
             onPress={() => router.push('/daily')}
           />
           <Copy style={styles.muted}>
-            Formulir memuat instrumen dan status pengisian yang disetujui dari server.
+            Gunakan menu ini untuk mengisi skala sesak dan pertanyaan harian.
           </Copy>
           <Notice>
-            Buka isian harian untuk memeriksa status server. Riwayat menampilkan isian yang sudah tersimpan.
+            Lihat isian yang sudah diterima di menu Riwayat.
           </Notice>
         </>
       )}
@@ -223,8 +224,8 @@ function Home() {
       </View>
       {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <>
         <Button title="Kotak masuk pengingat" secondary onPress={() => router.push('/notifications')} />
-        <Button title="Monitoring simulasi UAT" secondary onPress={() => router.push('/feedback')} />
-        <Button title="VAS ulang simulasi UAT" secondary onPress={() => router.push('/repeat')} />
+        <Button title="Hasil Pemantauan" secondary onPress={() => router.push('/feedback')} />
+        <Button title="Isi Ulang Skala Sesak" secondary onPress={() => router.push('/repeat')} />
       </>}
       <Button
         title="Isi Kuesioner Health-ITUES"
@@ -260,9 +261,7 @@ export function ContactScreen() {
   const { session } = usePatient();
   if (!session || !process.env.EXPO_PUBLIC_SYNTHETIC_UAT) {
     return <Frame title="Hubungi perawat" step="BANTUAN">
-      <Copy>{process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true'
-        ? 'Gunakan kontak tim penelitian yang diberikan saat orientasi.'
-        : 'Gunakan kontak yang diberikan saat orientasi. Direktori UAT tersedia setelah masuk melalui APK sintetis.'}</Copy>
+      <Copy>Gunakan kontak tim penelitian yang diberikan saat orientasi.</Copy>
     </Frame>;
   }
   return <Protected final><ContactDirectory key={session.token} /></Protected>;
@@ -283,7 +282,7 @@ export function EventScreen() {
   const { session } = usePatient();
   return <Protected final>
     {process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true' ? <Frame title="Lapor kejadian" step="BANTUAN">
-      <Copy>Pelaporan kejadian di aplikasi belum tersedia untuk pilot. Gunakan kontak tim penelitian yang diberikan saat orientasi.</Copy>
+      <Copy>Pelaporan kejadian di aplikasi belum tersedia. Gunakan kontak tim penelitian yang diberikan saat orientasi.</Copy>
     </Frame> : <IncidentReports key={session?.token} />}
   </Protected>;
 }

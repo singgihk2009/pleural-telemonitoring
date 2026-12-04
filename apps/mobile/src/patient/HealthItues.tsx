@@ -86,7 +86,7 @@ export function HealthItues() {
       if (typeof result.replayed !== 'boolean' || !receiptMatches(result.data, body)) throw new Error('Invalid receipt');
       if (mounted.current) setReceipt(result.data);
     } catch {
-      if (mounted.current) setError('Penyimpanan belum terkonfirmasi. Periksa status server atau kirim ulang isian yang sama.');
+      if (mounted.current) setError('Penyimpanan belum terkonfirmasi. Periksa status pengiriman atau kirim ulang isian yang sama.');
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);
@@ -107,7 +107,7 @@ export function HealthItues() {
         : !status?.can_submit ? <>
           {status?.reason && <Copy>{statusMessages[status.reason]}</Copy>}
         </> : <Copy>Semua pernyataan boleh dilewati. Periksa isian sebelum mengirim.</Copy>}
-      {!loading && !busy && !receipt && (!status?.can_submit || pending) && <Button title="Periksa status server" secondary onPress={retryStatus} />}
+      {!loading && !busy && !receipt && (!status?.can_submit || pending) && <Button title="Periksa status pengiriman" secondary onPress={retryStatus} />}
     </Card>
     {status?.can_submit && instrument && !receipt && <>
       {instrument.subscales.map(group => <Card key={group.label}>
@@ -138,7 +138,7 @@ export function HealthItues() {
       </Card> : <Button title="Periksa penilaian" onPress={() => setReviewing(true)} />}
     </>}
     {!status?.can_submit && status?.preview && !receipt && <>
-      <Notice>Pratinjau UAT sintetis · versi {status.preview.version}. Tidak ada jawaban yang dikumpulkan.</Notice>
+      <Notice>Contoh kuesioner. Jawaban tidak disimpan.</Notice>
       {status.preview.subscales.map(group => <Card key={group.label}>
         <Heading>{group.label}</Heading>
         {group.items.map(item => <Copy key={item.code}>{item.code} · {item.statement}</Copy>)}

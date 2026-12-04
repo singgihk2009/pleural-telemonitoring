@@ -7,7 +7,7 @@ export function apiBase(): string {
     !/^https:\/\/[^\s]+\/api\/v1$/.test(url) &&
     !(__DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?\/api\/v1$/.test(url))
   ) {
-    throw new ApiError(0, 'Alamat layanan belum dikonfigurasi. Hubungi tim penelitian.');
+    throw new ApiError(0, 'TeleNapas belum siap digunakan. Hubungi tim penelitian.');
   }
   return url;
 }
