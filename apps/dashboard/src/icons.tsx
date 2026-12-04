@@ -72,23 +72,13 @@ export function Icon({
     </svg>
   )
 }
-export function Brand() {
+export function Brand({login = false}: {login?: boolean}) {
   return (
     <div className="brand">
-      <span className="brand-mark">
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <path
-            d="M5 18h5l3-8 5 14 3-8h6"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-      <span>
-        TeleNapas<small>RESEARCH WORKSPACE</small>
-      </span>
+      {login ? <img className="brand-lockup" src={`${import.meta.env.BASE_URL}telenapas-logo.png`} alt="TeleNapas" /> : <>
+        <img className="brand-mark" src={`${import.meta.env.BASE_URL}telenapas-emblem.png`} alt="" />
+        <span>TeleNapas<small>RESEARCH WORKSPACE</small></span>
+      </>}
     </div>
   )
 }

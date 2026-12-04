@@ -84,6 +84,9 @@ test.each<[string, string, number]>([
     expect(picker.minimumDate).toEqual(kind === 'Rawat Inap' ? new Date(2026, 0, 1, 12) : undefined);
     expect(picker.maximumDate).toEqual(new Date(2026, 0, wibDay, 12));
     const event = { type: 'set' as const, nativeEvent: { timestamp: 0, utcOffset: 0 } };
+    await act(() => picker.onValueChange!(event, undefined as unknown as Date));
+    await act(() => picker.onValueChange!(event, new Date(NaN)));
+    expect(screen.queryByRole('button', { name: /Tanggal kejadian:/ })).toBeNull();
     await act(() => picker.onValueChange!(event, new Date(2025, 11, 31, 12)));
     expect(screen.queryByRole('button', { name: /Tanggal kejadian:/ }) !== null).toBe(kind !== 'Rawat Inap');
     await act(() => picker.onValueChange!(event, new Date(2026, 0, wibDay + 1, 12)));
@@ -95,6 +98,7 @@ test.each<[string, string, number]>([
     expect(reopened.value).toEqual(new Date(2026, 0, 1, 12));
     // The native dismissal branch never invokes onValueChange.
     await act(() => reopened.onDismiss?.());
+    await act(() => reopened.onValueChange!(event, new Date(2026, 0, 2, 12)));
     expect(screen.getByRole('button', { name: /Tanggal kejadian: 1 Januari 2026/ })).toBeTruthy();
   } finally {
     clock.mockRestore();

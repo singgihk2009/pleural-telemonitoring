@@ -12,7 +12,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import { Redirect, router } from 'expo-router';
 import { usePatient } from './context';
 import { studyDay } from './api';
-import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
+import { Button, Card, Copy, Frame, Heading, LoginLogo, Notice } from './ui';
 import { colors, styles } from './theme';
 
 function useDays() {
@@ -66,6 +66,7 @@ function Login() {
   }
   return (
     <Frame title="Selamat datang" step="MASUK" back={false}>
+      <LoginLogo />
       <Copy style={styles.muted}>{process.env.EXPO_PUBLIC_SYNTHETIC_UAT
         ? 'Mode uji. Gunakan akun dan data contoh dari tim penelitian. Jangan masukkan nama, kontak, atau nomor rekam medis asli.'
         : 'Masuk dengan akun yang diberikan tim penelitian.'}</Copy>

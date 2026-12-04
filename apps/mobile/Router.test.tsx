@@ -134,6 +134,7 @@ test.each(['synthetic', 'research'])('login explains data use only in the synthe
   try {
     await renderRouter(routes, { initialUrl: '/' });
     await screen.findByText('Selamat datang');
+    expect(screen.getByLabelText('Logo TeleNapas')).toBeTruthy();
     if (mode === 'synthetic') {
       expect(screen.getByText('UAT SINTETIS')).toBeTruthy();
       expect(screen.getByText(/Jangan masukkan nama, kontak, atau nomor rekam medis asli/)).toBeTruthy();

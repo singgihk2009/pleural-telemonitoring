@@ -97,10 +97,13 @@ export function IncidentReports() {
   const valid = !!kind && /^\d{4}-\d{2}-\d{2}$/.test(date) && dateAllowed && !!place.trim() && !!reason.trim();
   function chooseDate() {
     if (!canChoose) return;
+    let dismissed = false;
     DateTimePickerAndroid.open({
       value: localDate(date && dateAllowed ? date : today), mode: 'date',
       minimumDate: minimum ? localDate(minimum) : undefined, maximumDate: localDate(today),
+      onDismiss: () => { dismissed = true; },
       onValueChange: (_event, value) => {
+        if (dismissed || !value || !Number.isFinite(value.getTime())) return;
         const selected = [value.getFullYear(), value.getMonth() + 1, value.getDate()].map((part, i) =>
           String(part).padStart(i === 0 ? 4 : 2, '0')).join('-');
         if ((!minimum || selected >= minimum) && selected <= today) setDate(selected);

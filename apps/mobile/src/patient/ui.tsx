@@ -1,5 +1,6 @@
 import {
   useWindowDimensions,
+  Image,
   Pressable,
   ScrollView,
   Text,
@@ -13,6 +14,11 @@ import type { PropsWithChildren } from 'react';
 import { usePatient } from './context';
 import { colors, styles } from './theme';
 import { emergency } from './nativeActions';
+
+export function LoginLogo() {
+  return <Image source={require('../../assets/brand-lockup.png')} resizeMode="contain"
+    accessible accessibilityLabel="Logo TeleNapas" style={styles.loginLogo} />;
+}
 
 export function Copy({ style, ...props }: TextProps) {
   return <Text {...props} allowFontScaling style={[styles.copy, style]} />;
@@ -112,11 +118,8 @@ export function Frame({
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <View style={[styles.top, { paddingVertical: 12 }]}>
         <View style={styles.wordmark}>
-          {!compact && (
-            <View style={styles.mark}>
-              <Copy style={styles.markText}>TN</Copy>
-            </View>
-          )}
+          <Image source={require('../../assets/brand-emblem.png')} resizeMode="contain"
+            accessible={false} style={styles.mark} />
           <View style={{ flex: 1 }}>
             <Copy style={styles.brand}>TeleNapas</Copy>
             {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <Copy style={{ color: 'white', fontSize: 13 }}>UAT SINTETIS</Copy>}
