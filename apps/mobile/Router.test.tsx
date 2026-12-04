@@ -145,7 +145,7 @@ test('patient login, secure persistence and acknowledgement precede home', async
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   expect(await screen.findByText('Hari 0 dari 30')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Isi VAS' })).toBeDisabled();
   expect(mockFetch.mock.calls[0][0]).toContain('/auth/patient/login');
   expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
     code: 'SYNTHETIC-CODE',
@@ -227,7 +227,7 @@ test.each([true, false])('daily home uses discharge even when procedure is diffe
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   await screen.findByText('Hari 1 dari 30');
-  expect(screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Isi VAS' })).toBeEnabled();
 });
 
 test('day 31 closes daily navigation and leaves final form available', async () => {
@@ -242,11 +242,11 @@ test('day 31 closes daily navigation and leaves final form available', async () 
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   expect(await screen.findByText('Masa pemantauan 30 hari sudah selesai')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Isi tingkat sesak hari ini' })).toBeNull();
-  for (const menu of ['Riwayat', 'Edukasi', 'Lapor kejadian', 'Pesan']) {
+  expect(screen.queryByRole('button', { name: 'Isi VAS' })).toBeNull();
+  for (const menu of ['Riwayat', 'Edukasi', 'Lapor Kejadian', 'Pesan']) {
     expect(screen.getByRole('button', { name: new RegExp(menu) })).toBeTruthy();
   }
-  await fireEvent.press(screen.getByRole('button', { name: 'Buka formulir akhir' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Isi Kuesioner Health-ITUES' }));
   expect(await screen.findByText('Health-ITUES')).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
@@ -265,7 +265,7 @@ test('synthetic preview shows assigned statements without enabling answers or a 
   await screen.findByText('Pernyataan awal');
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Buka formulir akhir' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Isi Kuesioner Health-ITUES' }));
   expect(await screen.findByText('S01 · Pernyataan uji sintetis.')).toBeTruthy();
   expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
@@ -344,7 +344,7 @@ test('day-12 navigation refuses assessment without an approved server instrument
   await screen.findByText('Selamat datang'); await enter();
   await screen.findByText('Pernyataan awal'); await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' })); await screen.findByText('Hari 12 dari 30');
-  await fireEvent.press(screen.getByRole('button', { name: 'Isi tingkat sesak hari ini' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Isi VAS' }));
   await screen.findByText(/Assessment belum tersedia/);
   expect(screen.queryByRole('adjustable')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Kirim isian' })).toBeNull();

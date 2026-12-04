@@ -2082,6 +2082,41 @@ paths:
         '403': *id006
         '404': {description: Synthetic UAT is unavailable.}
         '429': *id007
+  /api/v1/research/synthetic-data/participant-discharge:
+    post:
+      operationId: lookupSyntheticParticipantDischarge
+      summary: Look up a synthetic participant's discharge date by exact study code
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [participant_code]
+              properties:
+                participant_code: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '200':
+          description: Only the study code and discharge date are returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [participant_code, discharge_date_wib]
+                    properties:
+                      participant_code: {type: string}
+                      discharge_date_wib: {type: [string, 'null'], format: date}
+        '401': *id005
+        '403': *id006
+        '404': {description: Synthetic UAT is unavailable or the participant was not found.}
+        '422': {description: Invalid participant code.}
+        '429': *id007
   /api/v1/research/synthetic-data/outcomes:
     get:
       operationId: listSyntheticOutcomes
@@ -2124,7 +2159,7 @@ paths:
                 readmission_date_wib:
                   type: [string, 'null']
                   format: date
-                  description: No later than the current WIB date. Only allowed with readmission true.
+                  description: Between initial discharge and the current WIB date, inclusive. Only allowed with readmission true.
                 source: {type: string, enum: [REKAM_MEDIS, LAPORAN_PASIEN_KELUARGA, KONFIRMASI_FASILITAS]}
       responses:
         '201':
@@ -2384,7 +2419,10 @@ components:
       properties:
         submission_id: {type: string, format: uuid}
         kind: {type: string, enum: [IGD, RAWAT_INAP, TINDAKAN_ULANG]}
-        date_wib: {type: string, format: date}
+        date_wib:
+          type: string
+          format: date
+          description: WIB civil date no later than today. For RAWAT_INAP it cannot precede initial discharge.
         place: {type: string, minLength: 1, maxLength: 120}
         reason: {type: string, minLength: 1, maxLength: 320}
     SyntheticIncidentReceipt:
@@ -2993,6 +3031,15 @@ components:
           - type: string
             maxLength: 40
           - type: 'null'
+    EnrollmentSyntheticProfile:
+      type: [object, 'null']
+      additionalProperties: false
+      description: Optional synthetic fixture data for authorized enrollment in isolated Synthetic UAT.
+      properties:
+        full_name: {type: [string, 'null'], maxLength: 120}
+        gender: {type: [string, 'null'], enum: [L, P, null]}
+        age: {type: [integer, 'null'], minimum: 0, maximum: 130}
+        diagnosis: {type: [string, 'null'], maxLength: 200}
     EnrollmentCreate:
       type: object
       additionalProperties: false
@@ -3004,6 +3051,8 @@ components:
       - tanggal_consent
       - versi_consent
       properties:
+        synthetic_profile:
+          $ref: '#/components/schemas/EnrollmentSyntheticProfile'
         kode:
           type: string
           minLength: 1
@@ -3055,6 +3104,8 @@ components:
       required:
       - expected_updated_at
       properties:
+        synthetic_profile:
+          $ref: '#/components/schemas/EnrollmentSyntheticProfile'
         tanggal_tindakan:
           type: [string, 'null']
           format: date
@@ -3169,6 +3220,8 @@ components:
       - baseline_locked
       - contact
       properties:
+        synthetic_profile:
+          $ref: '#/components/schemas/EnrollmentSyntheticProfile'
         id:
           type: string
           format: uuid
@@ -3314,6 +3367,10 @@ components:
           required:
           - can_manage_enrollment
           properties:
+            synthetic_profile_enabled:
+              type: boolean
+              const: true
+              description: Present only in isolated Synthetic UAT.
             can_manage_enrollment:
               type: boolean
               const: true

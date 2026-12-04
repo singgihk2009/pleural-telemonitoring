@@ -194,7 +194,8 @@ function Home() {
       {!closed && (
         <>
           <Button
-            title="Isi tingkat sesak hari ini"
+            title="Isi VAS"
+            secondary primaryBlueLabel
             disabled={day === null || day < 1 || day > 30}
             onPress={() => router.push('/daily')}
           />
@@ -210,12 +211,12 @@ function Home() {
         {([
           { name: 'Riwayat', path: '/history', icon: '01' },
           { name: 'Edukasi', path: '/education', icon: '02' },
-          { name: 'Lapor kejadian', path: '/event', icon: '03' },
+          { name: 'Lapor Kejadian', path: '/event', icon: '03' },
           { name: 'Pesan', path: '/contact', icon: '04' },
         ] as const).map((item) => (
           <Pressable key={item.path} accessibilityRole="button" onPress={() => router.push(item.path)} style={local.tile}>
             <Copy style={local.tileNumber}>{item.icon}</Copy>
-            <Copy style={styles.sectionTitle}>{item.name}</Copy>
+            <Copy style={[styles.sectionTitle, item.path === '/event' && { color: '#1565C0', fontWeight: '700' }]}>{item.name}</Copy>
             <Copy style={{ color: colors.blue }}>Buka →</Copy>
           </Pressable>
         ))}
@@ -226,8 +227,8 @@ function Home() {
         <Button title="VAS ulang simulasi UAT" secondary onPress={() => router.push('/repeat')} />
       </>}
       <Button
-        title="Buka formulir akhir"
-        secondary
+        title="Isi Kuesioner Health-ITUES"
+        secondary primaryBlueLabel
         onPress={() => router.push('/final')}
       />
       <Button

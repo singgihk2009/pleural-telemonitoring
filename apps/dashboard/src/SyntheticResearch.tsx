@@ -1,4 +1,4 @@
-import {useEffect, useState, type FormEvent} from 'react'
+import {useEffect, useRef, useState, type FormEvent} from 'react'
 import {ApiError, downloadResearchCsv, errorMessage, request, type Session} from './api'
 
 type Outcome = {
@@ -42,6 +42,12 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
   const [action, setAction] = useState('')
   const [actionError, setActionError] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState('')
+  const [discharge, setDischarge] = useState<{code: string; date: string | null; owner: string}>()
+  const [lookupStatus, setLookupStatus] = useState<{state: 'loading' | 'verified' | 'error'; message: string}>()
+  const lookupRequest = useRef<AbortController | null>(null)
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(new Date())
+  const minimum = discharge?.code === code.trim() && discharge.owner === session.token ? discharge.date : null
   const [readmission, setReadmission] = useState('')
   const [dataset, setDataset] = useState('participants')
 
@@ -56,6 +62,46 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
       })
     return () => abort.abort()
   }, [section, page, revision, session.token, onExpired])
+
+  useEffect(() => () => {
+    lookupRequest.current?.abort()
+    lookupRequest.current = null
+  }, [])
+
+  function changeCode(value: string) {
+    lookupRequest.current?.abort()
+    lookupRequest.current = null
+    setCode(value)
+    setDischarge(undefined)
+    setLookupStatus(undefined)
+  }
+
+  async function verifyCode() {
+    const target = code.trim()
+    if (!target || target.length > 32 || lookupRequest.current || discharge?.owner === session.token) return
+    const controller = new AbortController()
+    lookupRequest.current = controller
+    setLookupStatus({state: 'loading', message: 'Memverifikasi kode peserta…'})
+    try {
+      const {data} = await request<{data: {participant_code: string; discharge_date_wib: string | null}}>(
+        '/research/synthetic-data/participant-discharge', session.token, 'POST', {participant_code: target}, controller.signal)
+      if (controller.signal.aborted) return
+      setDischarge({code: target, date: data.discharge_date_wib, owner: session.token})
+      setLookupStatus({state: 'verified', message: data.discharge_date_wib
+        ? 'Kode peserta terverifikasi.' : 'Kode peserta terverifikasi. Tanggal pulang belum tercatat.'})
+    } catch (err) {
+      if (controller.signal.aborted) return
+      const status = err instanceof ApiError ? err.status : null
+      const message = status === 404 ? 'Kode peserta tidak ditemukan.'
+        : status === 429 ? 'Terlalu banyak verifikasi. Tunggu sebelum memilih Coba Verifikasi Lagi.'
+        : status === 401 || status === 403 ? 'Sesi ini tidak memiliki izin untuk memverifikasi kode.'
+        : errorMessage(err)
+      setLookupStatus({state: 'error', message})
+      if (status === 401) onExpired()
+    } finally {
+      if (lookupRequest.current === controller) lookupRequest.current = null
+    }
+  }
 
   function navigate(nextPage: number, nextSection = section) {
     setResult(null)
@@ -88,16 +134,23 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
     const form = event.currentTarget
     const values = new FormData(form)
     const vas = values.get('vas')
+    const date = readmission === 'yes' ? String(values.get('date') || '') : ''
+    if (date && (!minimum || date < minimum || date > today)) {
+      setActionError(true)
+      setAction('Pilih tanggal antara tanggal pulang dan hari ini (WIB).')
+      return
+    }
     void run(async () => {
       await request('/research/synthetic-data/outcomes', session.token, 'POST', {
         participant_code: String(values.get('code') ?? '').trim(),
         vas_day30_mm: vas === '' ? null : Number(vas),
         readmission: readmission === '' ? null : readmission === 'yes',
-        readmission_date_wib: values.get('date') || null,
+        readmission_date_wib: date || null,
         source: values.get('source'),
       })
       form.reset()
       setReadmission('')
+      changeCode('')
       navigate(1)
     }, 'Observasi sintetis disimpan.')
   }
@@ -118,12 +171,21 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
     {section === 'outcomes' ? <form onSubmit={save}>
       <h3>Catat observasi sintetis</h3>
       <p>Gunakan kode peserta sintetis intervensi atau kontrol. Isi sedikitnya satu observasi. Entri tersimpan tidak dapat ditimpa melalui formulir ini.</p>
-      <label>Kode peserta<input name="code" required maxLength={32}/></label>
+      <label>Kode peserta<input name="code" required maxLength={32} value={code} onChange={event => changeCode(event.target.value)}/></label>
+      <button type="button" className="secondary"
+        disabled={busy || !code.trim() || code.trim().length > 32 || lookupStatus?.state === 'loading' || discharge?.owner === session.token}
+        onClick={() => { void verifyCode() }}>
+        {lookupStatus?.state === 'error' ? 'Coba Verifikasi Lagi' : 'Verifikasi Kode'}
+      </button>
+      {lookupStatus && <p role={lookupStatus.state === 'error' ? 'alert' : 'status'}>{lookupStatus.message}</p>}
       <label>VAS hari ke-30 (mm)<input name="vas" type="number" min={0} max={100} step={1}/></label>
       <label>Rawat inap kembali<select value={readmission} onChange={event => setReadmission(event.target.value)}>
         <option value="">Belum diketahui</option><option value="yes">Ya</option><option value="no">Tidak</option>
       </select></label>
-      {readmission === 'yes' && <label>Tanggal rawat inap kembali (WIB)<input name="date" type="date"/></label>}
+      {readmission === 'yes' && <label>Tanggal rawat inap kembali (WIB)
+        <input key={code} name="date" type="date" min={minimum ?? undefined} max={today} disabled={!minimum || minimum > today}/>
+        {!minimum && <span>Tanggal pulang peserta harus terverifikasi sebelum memilih tanggal.</span>}
+      </label>}
       <label>Sumber observasi<select name="source" required defaultValue="">
         <option value="" disabled>Pilih sumber</option>
         {Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -141,7 +203,7 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
           : <dl key={row.participant_code}>
             <dt>Peserta</dt><dd>{row.participant_code} · {row.research_group}</dd>
             <dt>VAS Hari 30</dt><dd>{row.vas_day30_mm ?? 'Belum diketahui'}</dd>
-            <dt>Rawat inap kembali</dt><dd>{row.readmission === null ? 'Belum diketahui' : row.readmission ? 'Ya' : 'Tidak'} {row.readmission_date_wib}</dd>
+            <dt>Rawat inap kembali</dt><dd>{row.readmission === null ? 'Belum diketahui' : row.readmission ? 'Ya' : 'Tidak'} {row.readmission_date_wib && new Date(row.readmission_date_wib + 'T00:00:00Z').toLocaleDateString('id-ID', { timeZone: 'UTC', dateStyle: 'long' })}</dd>
             <dt>Sumber</dt><dd>{row.source ? sources[row.source] : 'Belum diketahui'}</dd>
           </dl>)}
         <button type="button" className="secondary" disabled={page === 1} onClick={() => navigate(page - 1)}>Halaman sebelumnya</button>

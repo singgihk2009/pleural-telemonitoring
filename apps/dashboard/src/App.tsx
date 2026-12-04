@@ -40,12 +40,12 @@ function Login({ onSignedIn, notice }: { onSignedIn: (session: Session) => void;
         { email: email.trim(), password },
       )
       token = response.access_token
-      const access = await request<{ data: { can_manage_enrollment: boolean } }>(
+      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean } }>(
         '/research/access',
         token,
       )
       if (!access.data.can_manage_enrollment) throw new ApiError(403)
-      onSignedIn({ token, expiresAt: response.expires_at })
+      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled })
     } catch (failure) {
       if (token) await request('/auth/logout', token, 'POST').catch(() => undefined)
       setError(

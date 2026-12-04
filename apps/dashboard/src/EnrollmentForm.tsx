@@ -16,6 +16,10 @@ type Fields = {
   versi_consent: string
   status: Status
   alasan_drop_out: string
+  full_name: string
+  gender: string
+  age: string
+  diagnosis: string
   initials: string
   patient_contact: string
   family_contact: string
@@ -30,6 +34,7 @@ const empty: Fields = {
   versi_consent: '',
   status: 'AKTIF',
   alasan_drop_out: '',
+  full_name: '', gender: '', age: '', diagnosis: '',
   initials: '',
   patient_contact: '',
   family_contact: '',
@@ -151,6 +156,10 @@ export function EnrollmentForm({
           versi_consent: data.versi_consent,
           status: data.status,
           alasan_drop_out: data.alasan_drop_out || '',
+          full_name: data.synthetic_profile?.full_name ?? '',
+          gender: data.synthetic_profile?.gender ?? '',
+          age: String(data.synthetic_profile?.age ?? ''),
+          diagnosis: data.synthetic_profile?.diagnosis ?? '',
           initials: data.contact?.initials || '',
           patient_contact: data.contact?.patient_contact || '',
           family_contact: data.contact?.family_contact || '',
@@ -213,6 +222,12 @@ export function EnrollmentForm({
       versi_consent: fields.versi_consent.trim(),
       status: fields.status,
       alasan_drop_out: fields.status === 'DROP_OUT' ? fields.alasan_drop_out.trim() : null,
+      ...(session.syntheticProfileEnabled && (!participantId || record?.synthetic_profile !== undefined) ? {
+        synthetic_profile: {
+          full_name: fields.full_name.trim() || null, gender: fields.gender || null,
+          age: fields.age === '' ? null : Number(fields.age), diagnosis: fields.diagnosis.trim() || null,
+        },
+      } : {}),
       ...(contactChanged ? { contact: contactValues } : {}),
     }
     try {
@@ -412,6 +427,24 @@ export function EnrollmentForm({
                   </Field>
                 </div>
               </section>
+              {session.syntheticProfileEnabled && (!participantId || record?.synthetic_profile !== undefined) && <section className="form-section">
+                <h3>Profil responden sintetis</h3>
+                <p>Gunakan data fiktif. Keempat bidang opsional dan hanya tersedia pada detail enrolment yang berizin.</p>
+                <Field id="full_name" label="Nama lengkap" error={errors['synthetic_profile.full_name']}>
+                  <input {...attr('full_name', 'synthetic_profile.full_name')} maxLength={120} autoComplete="off" />
+                </Field>
+                <Field id="gender" label="Jenis kelamin" error={errors['synthetic_profile.gender']}>
+                  <select {...attr('gender', 'synthetic_profile.gender')}>
+                    <option value="">Belum diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option>
+                  </select>
+                </Field>
+                <Field id="age" label="Usia (tahun)" error={errors['synthetic_profile.age']}>
+                  <input {...attr('age', 'synthetic_profile.age')} type="number" min={0} max={130} step={1} />
+                </Field>
+                <Field id="diagnosis" label="Penyakit atau diagnosis" error={errors['synthetic_profile.diagnosis']}>
+                  <input {...attr('diagnosis', 'synthetic_profile.diagnosis')} maxLength={200} />
+                </Field>
+              </section>}
               <details className="contact-section" open={Boolean(record?.contact)}>
                 <summary>
                   <span>

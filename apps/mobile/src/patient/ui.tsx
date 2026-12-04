@@ -33,6 +33,7 @@ export function Button({
   disabled,
   secondary,
   danger,
+  primaryBlueLabel,
   testID,
 }: {
   title: string;
@@ -40,6 +41,7 @@ export function Button({
   disabled?: boolean;
   secondary?: boolean;
   danger?: boolean;
+  primaryBlueLabel?: boolean;
   testID?: string;
 }) {
   return (
@@ -62,6 +64,7 @@ export function Button({
         style={[
           styles.buttonLabel,
           secondary && { color: colors.blue },
+          primaryBlueLabel && { color: '#1565C0', fontWeight: '700' },
           disabled && { color: '#4A586A' },
         ]}
       >

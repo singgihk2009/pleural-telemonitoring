@@ -18,6 +18,7 @@ export type Participant = {
   updated_at: string | null
 }
 export type Enrollment = Participant & {
+  synthetic_profile?: { full_name: string | null; gender: string | null; age: number | null; diagnosis: string | null } | null
   alasan_drop_out: string | null
   contact: Contact | null
   baseline_locked: boolean
@@ -34,7 +35,7 @@ export type Results = {
     last_page: number
   }
 }
-export type Session = { token: string; expiresAt: string }
+export type Session = { token: string; expiresAt: string; syntheticProfileEnabled?: boolean }
 export class ApiError extends Error {
   status: number
   fields: Record<string, string[]>
