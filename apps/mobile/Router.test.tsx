@@ -68,7 +68,7 @@ test('release UAT rejects a non-synthetic server before credentials are sent', a
     await renderRouter(routes, { initialUrl: '/' });
     await screen.findByText('Selamat datang');
     await enter('SYN-UAT-REPORT');
-    expect(await screen.findByText(/API sintetis TeleNapas belum aktif/)).toBeTruthy();
+    expect(await screen.findByText(/Layanan uji TeleNapas belum tersedia/)).toBeTruthy();
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toContain('/synthetic-uat/profile');
     expect(mockFetch.mock.calls[0][1].body).toBeUndefined();
@@ -102,7 +102,7 @@ test('release UAT does not send a restored token to an incompatible API', async 
     }));
     mockFetch.mockResolvedValueOnce(reply({ profile: 'TELENAPAS_SYNTHETIC_UAT', health_itues: false }));
     await renderRouter(routes, { initialUrl: '/daily' });
-    expect(await screen.findByText(/API sintetis TeleNapas belum aktif/)).toBeTruthy();
+    expect(await screen.findByText(/Layanan uji TeleNapas belum tersedia/)).toBeTruthy();
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
     expect(screen).toHavePathname('/');
@@ -118,12 +118,31 @@ test('research pilot fails closed before exchanging credentials on a synthetic b
     await renderRouter(routes, { initialUrl: '/' });
     await screen.findByText('Selamat datang');
     await enter();
-    expect(await screen.findByText('API pilot penelitian belum aktif.')).toBeTruthy();
+    expect(await screen.findByText('Layanan penelitian belum tersedia. Hubungi tim penelitian.')).toBeTruthy();
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toContain('/research-pilot/profile');
     expect(mockFetch.mock.calls[0][1].headers['X-TeleNapas-Mode']).toBe('research-pilot');
     expect(mockFetch.mock.calls[0][1].body).toBeUndefined();
   } finally {
+    delete process.env.EXPO_PUBLIC_RESEARCH_PILOT;
+  }
+});
+
+test.each(['synthetic', 'research'])('login explains data use only in the synthetic variant (%s)', async mode => {
+  if (mode === 'synthetic') process.env.EXPO_PUBLIC_SYNTHETIC_UAT = 'remote';
+  else process.env.EXPO_PUBLIC_RESEARCH_PILOT = 'true';
+  try {
+    await renderRouter(routes, { initialUrl: '/' });
+    await screen.findByText('Selamat datang');
+    if (mode === 'synthetic') {
+      expect(screen.getByText('UAT SINTETIS')).toBeTruthy();
+      expect(screen.getByText(/Jangan masukkan nama, kontak, atau nomor rekam medis asli/)).toBeTruthy();
+    } else {
+      expect(screen.queryByText('UAT SINTETIS')).toBeNull();
+      expect(screen.queryByText(/Jangan masukkan nama, kontak, atau nomor rekam medis asli/)).toBeNull();
+    }
+  } finally {
+    delete process.env.EXPO_PUBLIC_SYNTHETIC_UAT;
     delete process.env.EXPO_PUBLIC_RESEARCH_PILOT;
   }
 });
@@ -248,7 +267,7 @@ test('day 31 closes daily navigation and leaves final form available', async () 
   }
   await fireEvent.press(screen.getByRole('button', { name: 'Isi Kuesioner Health-ITUES' }));
   expect(await screen.findByText('Health-ITUES')).toBeTruthy();
-  expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Periksa status pengiriman' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
 });
 
@@ -267,7 +286,7 @@ test('synthetic preview shows assigned statements without enabling answers or a 
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Isi Kuesioner Health-ITUES' }));
   expect(await screen.findByText('S01 · Pernyataan uji sintetis.')).toBeTruthy();
-  expect(await screen.findByRole('button', { name: 'Periksa status server' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Periksa status pengiriman' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Kirim penilaian' })).toBeNull();
 });
 
@@ -345,7 +364,7 @@ test('day-12 navigation refuses assessment without an approved server instrument
   await screen.findByText('Pernyataan awal'); await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' })); await screen.findByText('Hari 12 dari 30');
   await fireEvent.press(screen.getByRole('button', { name: 'Isi VAS' }));
-  await screen.findByText(/Assessment belum tersedia/);
+  await screen.findByText(/Pengisian harian belum tersedia/);
   expect(screen.queryByRole('adjustable')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Kirim isian' })).toBeNull();
   expect(mockFetch).toHaveBeenCalledTimes(4);
@@ -360,6 +379,6 @@ test('public internet validation does not block a reachable local API; disconnec
   expect(screen.getByRole('button', { name: 'Masuk' })).not.toBeDisabled();
   await act(() => listener({ isConnected: false, isInternetReachable: false } as never));
   expect(screen.getByRole('button', { name: 'Masuk' })).toBeDisabled();
-  expect(screen.getByText(/Anda sedang offline/)).toBeTruthy();
+  expect(screen.getByText(/Tidak ada koneksi internet/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Darurat 119' })).not.toBeDisabled();
 });

@@ -1,0 +1,23 @@
+# Audit redaksi pasien PR-36
+
+Cakupan referensi menggunakan `apps/mobile/src/patient/` kecuali disebutkan lain. Teks instrumen dan label jawaban yang diberikan API berada di bawah pengendalian versi peneliti, sehingga tidak diedit di klien. Referensi baris di bawah menunjukkan area komponen, dengan detail per baris di diff PR.
+
+| File dan area | Sebelum | Sesudah atau keputusan | Alasan | Varian |
+|---|---|---|---|---|
+| `screens.tsx:68–72` login | F1 · MASUK; UAT sintetis. Masuk dengan akun uji… | Simplify judul, relocate peringatan penggunaan akun/data contoh dan larangan data asli ke login | Penjelasan sebelum pengguna memasukkan data | UAT untuk peringatan, semua untuk judul |
+| `screens.tsx:131–160` pernyataan awal | F2 · SEBELUM MULAI | Simplify awalan; keep isi dan tindakan pengakuan | Hilangkan referensi desain internal dan pertahankan pengakuan | Semua |
+| `screens.tsx:165–243` beranda | Monitoring simulasi UAT; VAS ulang simulasi UAT; antrean perangkat; status server | Hasil Pemantauan; Isi Ulang Skala Sesak; isian tersimpan dan status pengiriman. Keep tiga label biru tebal | Nama tindakan dan status lebih mudah dipahami | UAT untuk menu simulasi; semua untuk status dan menu umum |
+| `screens.tsx:259–297` bantuan/rute | Direktori UAT melalui APK sintetis; pelaporan belum tersedia untuk pilot | Gunakan kontak dari orientasi; pelaporan di aplikasi belum tersedia | Arahkan pasien ke jalur yang tersedia | Sesuai gate existing |
+| `ui.tsx:76–165` frame dan footer | Judul per layar, UAT pada beberapa layar, offline | Badge UAT di header bersama; pesan koneksi sederhana; keep Hubungi perawat dan Darurat 119 | Identifikasi lingkungan tanpa mengulang narasi | Badge UAT; bantuan dan status semua |
+| `SyntheticCommunication.tsx:15–48` kontak | Direktori kontak UAT, kontak belum dikonfigurasi, teks siap kirim | Kontak belum dapat dimuat; belum ada kontak; pilih WhatsApp atau Telepon | Perjelas alat dan keadaan kosong | UAT |
+| `SyntheticCommunication.tsx:108–176` kejadian | Peringatan kejadian fiktif; kolom YYYY-MM-DD; status mesin di tanda terima | Relocate ke login; Pilih Tanggal Kejadian; Tempat; Alasan; laporan diterima dan menunggu pemeriksaan | Kurangi duplikasi, cegah salah ketik tanggal | UAT untuk alur yang tersedia |
+| `SyntheticMonitoring.tsx:30–74` monitoring | Hasil monitoring simulasi, VAS ulang simulasi | Hasil Pemantauan dan Isi Ulang Skala Sesak. Keep pemberitahuan bahwa hasil simulasi tidak dipakai untuk perawatan | Aksi jelas, risiko salah tafsir tetap ditangani | UAT |
+| `DailyAssessment.tsx:85–226` isian harian | Memuat assessment; instrumen/jadwal server; rekonsiliasi; versi instrumen | Memuat pengisian harian; status konfirmasi dan draf; remove versi dari formulir. Keep peringatan kehilangan draf dan tanggal asli | Pengguna perlu tahu tindakan dan apakah kiriman diterima | Semua |
+| `offline/labels.ts:2–20`, `offline/Provider.tsx:50–120` | Tanda terima, versi, karantina, kredensial | Simplify status pengiriman, tinjau riwayat, masuk kembali; keep pemberitahuan isian tetap tersimpan dan pengiriman otomatis diblokir | Lindungi isian yang belum terkirim; Provider tetap mengendalikan lifecycle | Semua varian yang mendukung antrean |
+| `AssessmentHistory.tsx:125–165` | F9 · RIWAYAT; Tersimpan di server, VAS… | Remove F9; Diterima, skala sesak…; keep angka dan satuan | Pembaca layar tetap mendapat informasi per hari | Semua |
+| `EducationCatalog.tsx:58–85` | F7 · MATERI PENELITIAN | Remove awalan, keep Materi Edukasi, status koneksi dan navigasi eksternal | Judul cukup untuk navigasi | Semua |
+| `HealthItues.tsx:89–147` | Status server, pratinjau UAT dan versi | Periksa status pengiriman; contoh kuesioner tanpa penyimpanan. Keep pemberitahuan perubahan versi bila diperlukan | Bedakan contoh dari pengumpulan aktual | Sesuai gate existing |
+| `F4Result.tsx:10–55` | SIMULASI UAT; klasifikasi, instruksi dan tombol darurat | Keep | Pesan keselamatan dan kepatuhan pada scope | UAT |
+| `Reminders.tsx:35–48,112–128,186–210` | Push tidak terverifikasi, jadwal lokal, versi APK | Pengingat uji di aplikasi, pemberitahuan luar aplikasi belum dipastikan, coba lagi. Keep identitas uji pada notifikasi sistem | Hindari menjanjikan pengiriman yang belum terbukti | UAT |
+| `api.ts:2–52`, `session.tsx:55–75,162–178` | API belum aktif, alamat belum dikonfigurasi, SYN-UAT- | Layanan belum tersedia, hubungi tim penelitian, gunakan kode uji. Keep pesan akses, PIN, sesi dan koneksi | Pisahkan pemulihan pengguna dari detail konfigurasi | Sesuai varian |
+| `src/app/_layout.tsx` dan rute `src/app/` | Shell router dan delegasi layar | Keep | Rute keamanan dan navigasi dibaca dari komponen di atas | Semua |

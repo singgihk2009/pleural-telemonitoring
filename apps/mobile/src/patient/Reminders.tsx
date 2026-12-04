@@ -115,11 +115,11 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
       if (!result.synthetic_uat) throw new Error('Unexpected profile');
       await reconcileLocal(notifications, result.schedule, () => active && current.current === token);
       if (active) setState(result.schedule.length
-        ? 'Jadwal lokal diminta pada Android. Pengantaran belum terkonfirmasi.'
+        ? 'Pengingat diminta. Periksa pengaturan pemberitahuan ponsel.'
         : 'Belum ada pengingat mendatang yang dapat dijadwalkan.');
     }).catch((failure: unknown) => {
       if (!active) return;
-      setState('Jadwal lokal tidak dapat diperbarui. Periksa koneksi dan versi APK.');
+      setState('Pengingat di ponsel belum dapat diperbarui. Coba lagi.');
       if (failure instanceof ApiError && [401, 403, 404].includes(failure.status)) {
         void exclusive(source, () => reconcileLocal(native(), [], () => active && current.current === token)).catch(() => {});
       }
@@ -183,8 +183,8 @@ export function NotificationInbox() {
     } finally { setBusy(false); }
   }
 
-  return <Frame title="Kotak masuk pengingat" step="UAT SINTETIS" help={false}>
-    <Notice>Pengingat simulasi. Pengiriman push jarak jauh belum diverifikasi.</Notice>
+  return <Frame title="Kotak masuk pengingat" help={false}>
+    <Notice>Pengingat uji tersedia di sini. Pemberitahuan di luar aplikasi belum dipastikan.</Notice>
     {local && <Card>
       <Copy>{local.state}</Copy>
       <Button title="Izinkan pengingat perangkat" onPress={() => { void local.enable(); }} />

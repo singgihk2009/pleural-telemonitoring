@@ -119,6 +119,7 @@ export function Frame({
           )}
           <View style={{ flex: 1 }}>
             <Copy style={styles.brand}>TeleNapas</Copy>
+            {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <Copy style={{ color: 'white', fontSize: 13 }}>UAT SINTETIS</Copy>}
           </View>
         </View>
       </View>
@@ -147,7 +148,7 @@ export function Frame({
       >
         {patient.offline && (
           <Notice>
-            Anda sedang offline. Tidak ada isian yang dikirim.{help ? ' Tombol darurat tetap tersedia.' : ''}
+            Tidak ada koneksi internet. Isian belum dikirim.{help ? ' Tombol darurat tetap tersedia.' : ''}
           </Notice>
         )}
         {children}

@@ -84,7 +84,7 @@ test('offline pending submission survives unmount/restart and synchronizes after
   const mounted = await render(view()); await fill();
   await mounted.rerender(view(patient(true)));
   await fireEvent.press(screen.getByRole('button', { name: 'Simpan aman dan antrekan isian' }));
-  await screen.findByText(/Belum ada tanda terima server/);
+  await screen.findByText(/^Pengiriman belum dikonfirmasi\./);
   expect(jest.mocked(request).mock.calls.filter(call => call[0] === '/patient/assessments')).toHaveLength(0);
   const raw = [...disk.entries()].find(([key]) => key.startsWith('telenapas.offline.item.'))![1]; const original = JSON.parse(raw).body;
   await mounted.unmount(); await render(view());
@@ -151,7 +151,7 @@ test('unknown initial AppState cannot start a worker until foreground is observe
   jest.spyOn(AppState,'addEventListener').mockImplementation((_event,listener) => { listeners.push(listener); return {remove:jest.fn()}; });
   await render(view()); await fill();
   await fireEvent.press(screen.getByRole('button', { name: 'Simpan aman dan antrekan isian' }));
-  await screen.findByText(/Belum ada tanda terima server/);
+  await screen.findByText(/^Pengiriman belum dikonfirmasi\./);
   expect(jest.mocked(request).mock.calls.filter(call => call[0] === '/patient/assessments')).toHaveLength(0);
   await act(() => listeners.forEach(listener => listener('active')));
   await screen.findByText('Isian berhasil tersimpan');
@@ -189,7 +189,7 @@ test.each(['PENDING_SYNC','SYNCING','REJECTED','RECONCILIATION_REQUIRED'] as con
   const key = [...disk.keys()].find(key => key.startsWith('telenapas.offline.item.'))!;
   disk.set(key,JSON.stringify({ ...JSON.parse(disk.get(key)!),state }));
   await render(view(patient(true)));
-  await screen.findByRole('button',{name:'Periksa server / sinkronkan'});
+  await screen.findByRole('button',{name:'Periksa pengiriman'});
   expect(screen.queryByRole('button',{name:'Buang draf belum dikirim…'})).toBeNull();
   expect(screen.getByRole('button',{name:'Buang isian lokal…'})).toBeTruthy();
 });
@@ -203,8 +203,8 @@ test.each((['REJECTED','RECONCILIATION_REQUIRED'] as const).flatMap(state => [0,
   const prior = jest.mocked(request).getMockImplementation()!;
   jest.mocked(request).mockImplementation((path,...args) => path === '/auth/me' ? Promise.reject(new ApiError(status,'Synthetic reconciliation failure')) : prior(path,...args));
   const restored = await render(view());
-  await screen.findByRole('button',{name:'Periksa server / sinkronkan'});
-  await fireEvent.press(screen.getByRole('button',{name:'Periksa server / sinkronkan'}));
+  await screen.findByRole('button',{name:'Periksa pengiriman'});
+  await fireEvent.press(screen.getByRole('button',{name:'Periksa pengiriman'}));
   await waitFor(() => expect(JSON.parse(disk.get(key)!).reason).toBe(status===401 || status===403 ? 'AUTH_REQUIRED' : 'RECONCILIATION_READ_FAILED'));
   expect(JSON.parse(disk.get(key)!).state).toBe(state); expect(JSON.parse(disk.get(key)!).body).toEqual(item.body);
   if (status===401 || status===403) expect(logout).toHaveBeenCalledTimes(1);
@@ -212,7 +212,7 @@ test.each((['REJECTED','RECONCILIATION_REQUIRED'] as const).flatMap(state => [0,
   await act(() => listeners.forEach(listener => listener('background')));
   await act(() => listeners.forEach(listener => listener('active')));
   await restored.unmount(); await render(view());
-  await screen.findByRole('button',{name:'Periksa server / sinkronkan'});
+  await screen.findByRole('button',{name:'Periksa pengiriman'});
   expect(JSON.parse(disk.get(key)!).state).toBe(state);
   expect(jest.mocked(request).mock.calls.filter(call => call[0] === '/patient/assessments')).toHaveLength(0);
 });
@@ -222,7 +222,7 @@ test('a stale draft confirmation cannot dispose an item queued while the dialog 
   await fireEvent.press(screen.getByRole('button',{name:'Buang draf belum dikirim…'}));
   const buttons = alert.mock.calls[0][2];
   await fireEvent.press(screen.getByRole('button',{name:'Simpan aman dan antrekan isian'}));
-  await screen.findByText(/Belum ada tanda terima server/);
+  await screen.findByText(/^Pengiriman belum dikonfirmasi\./);
   const key = [...disk.keys()].find(key => key.startsWith('telenapas.offline.item.'))!; const before = disk.get(key);
   await act(() => buttons?.find(button => button.text==='Buang draf')?.onPress?.());
   await screen.findByText(/Pembuangan draf belum terkonfirmasi/);
@@ -245,8 +245,8 @@ test.each(['REJECTED','RECONCILIATION_REQUIRED'] as const)('%s manual reconcilia
   const key = [...disk.keys()].find(key => key.startsWith('telenapas.offline.item.'))!;
   const item = JSON.parse(disk.get(key)!); disk.set(key,JSON.stringify({ ...item,state,reason:'AUTH_REQUIRED' }));
   await render(view(patient(false,'SYNTHETIC-RELOGIN')));
-  await screen.findByRole('button',{name:'Periksa server / sinkronkan'});
-  await fireEvent.press(screen.getByRole('button',{name:'Periksa server / sinkronkan'}));
+  await screen.findByRole('button',{name:'Periksa pengiriman'});
+  await fireEvent.press(screen.getByRole('button',{name:'Periksa pengiriman'}));
   await waitFor(() => expect(JSON.parse(disk.get(key)!).reason).toBe('RECONCILIATION_NO_RECEIPT'));
   expect(logout).not.toHaveBeenCalled(); expect(JSON.parse(disk.get(key)!).state).toBe(state);
   expect(JSON.parse(disk.get(key)!).body).toEqual(item.body);

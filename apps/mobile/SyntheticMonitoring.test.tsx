@@ -15,7 +15,7 @@ function mount(api: Context['api'], repeat: boolean) {
 
 test('does not display a result without a synthetic server marker', async () => {
   await mount(jest.fn().mockResolvedValue({ synthetic_uat: false, data: { latest: { level: 'MERAH' } } }), false);
-  await screen.findByText('Monitoring sintetis belum dapat dimuat.');
+  await screen.findByText('Hasil pemantauan belum dapat dimuat.');
   expect(screen.queryByText('MERAH')).toBeNull();
 });
 
