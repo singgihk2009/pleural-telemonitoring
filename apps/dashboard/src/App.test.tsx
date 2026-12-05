@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import type { Enrollment, Participant } from './api'
@@ -368,26 +368,52 @@ test('logout clears local participant data even when server revocation cannot be
 })
 
 test('researcher manages Android PIN inside the existing participant editor without saving enrollment', async () => {
+  const credentialPath = `/participants/${participant.id}/credentials`
+  const reads = () => calls.filter(call => call.path === credentialPath && call.method === 'GET')
   let status = 'BELUM_DITERBITKAN'
   let revision: string | null = null
   overrides = (path, method) => {
-    if (path !== `/participants/${participant.id}/credentials`) return undefined
-    if (method === 'POST') { status = 'AKTIF'; revision = '00000000-0000-4000-8000-000000000001'; return json({ message: 'Success', data: { revision } }, 201) }
-    if (method === 'DELETE') { status = 'DICABUT'; revision = '00000000-0000-4000-8000-000000000002'; return json({ message: 'Success', data: { revision } }) }
+    if (path !== credentialPath) return undefined
+    if (method === 'POST') {
+      status = 'AKTIF'
+      revision = '00000000-0000-4000-8000-000000000001'
+      return json({ message: 'Success', data: { revision } }, 201)
+    }
     return json({ data: { status, revision } })
   }
-  await signIn(); await screen.findByText(participant.kode)
-  fireEvent.click(screen.getByRole('button', { name: `Ubah partisipan ${participant.kode}` }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  const reveal = await screen.findByRole('region', { name: 'PIN Android berhasil diterbitkan' })
-  expect(within(reveal).getByText(participant.kode, { exact: false })).toBeTruthy()
-  expect(calls.find(c => c.path.endsWith('/credentials') && c.method === 'POST')?.data.pin).toMatch(/^[0-9]{6}$/)
-  expect(calls.some(c => c.method === 'PATCH')).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: 'Tutup editor' }))
-  expect(screen.queryByRole('region', { name: 'PIN Android berhasil diterbitkan' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: `Ubah partisipan ${participant.kode}` }))
-  await screen.findByRole('button', { name: 'Reset PIN Android' })
-  expect(screen.queryByRole('region', { name: 'PIN Android berhasil diterbitkan' })).toBeNull()
+
+  const openEditor = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: `Ubah partisipan ${participant.kode}` }))
+    })
+    return within(screen.getByRole('dialog'))
+  }
+
+  await signIn()
+  await screen.findByText(participant.kode)
+  const initialEditor = await openEditor()
+  expect(reads()).toHaveLength(1)
+  await act(async () => {
+    fireEvent.click(initialEditor.getByRole('button', { name: 'Terbitkan PIN Android' }))
+  })
+  const receiptName = 'PIN Android berhasil diterbitkan'
+  const reveal = within(initialEditor.getByRole('region', { name: receiptName }))
+  expect(reveal.getByText(participant.kode, { exact: false })).toBeTruthy()
+  const issued = calls.filter(call => call.path === credentialPath && call.method === 'POST')
+  expect(issued).toHaveLength(1)
+  expect(issued[0].data.pin).toMatch(/^[0-9]{6}$/)
+  expect(reveal.getByText(/^[0-9]{6}$/).textContent === issued[0].data.pin).toBe(true)
+  expect(reads()).toHaveLength(2)
+
+  fireEvent.click(initialEditor.getByRole('button', { name: 'Tutup editor' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('region', { name: receiptName })).toBeNull()
+  const reopenedEditor = await openEditor()
+  expect(reads()).toHaveLength(3)
+  expect(reopenedEditor.getByRole('button', { name: 'Reset PIN Android' })).toBeTruthy()
+  expect(reopenedEditor.getByRole('button', { name: 'Cabut Akses Android' })).toBeTruthy()
+  expect(reopenedEditor.queryByRole('region', { name: receiptName })).toBeNull()
+  expect(calls.some(call => call.method === 'PATCH')).toBe(false)
 })
 
 test('credential denial invalidates staff session without revealing PIN', async () => {
