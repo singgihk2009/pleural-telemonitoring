@@ -9,6 +9,7 @@ use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Monitoring\SyntheticMonitoring;
+use App\Notifications\NotificationChannels;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ class SyntheticCommunicationController extends Controller
         $person = $this->patient($request)->participant;
         $now = CarbonImmutable::now('Asia/Jakarta');
         $utc = $now->utc()->toDateTimeString();
-        $candidates = collect($communication->candidates($person, $instruments, $now));
+        $candidates = collect(NotificationChannels::enabled('in_app') ? $communication->candidates($person, $instruments, $now) : []);
         $due = $candidates->filter(fn ($item) => $item['due_at'] <= $utc)->values()->all();
         if ($due !== []) {
             DB::table('synthetic_inbox')->insertOrIgnore($due);

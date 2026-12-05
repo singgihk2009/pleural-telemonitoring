@@ -6,7 +6,7 @@ use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
-use App\Monitoring\SyntheticWhatsAppOutbox;
+use App\Notifications\AlertStaff;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +20,7 @@ final class SyntheticWhatsAppRecipientController extends Controller
     {
         $this->authorizeManagement();
         $saved = DB::table('synthetic_whatsapp_recipients')->get()->keyBy('staff_id');
-        $staff = StaffUser::query()->with('roles')->orderBy('id')->get()->filter(SyntheticWhatsAppOutbox::eligibleStaff(...));
+        $staff = StaffUser::query()->with('roles')->orderBy('id')->get()->filter(AlertStaff::eligible(...));
 
         return response()->json(['synthetic_uat' => true, 'data' => $staff->map(function ($actor) use ($saved) {
             $row = $saved->get($actor->id);
@@ -47,7 +47,7 @@ final class SyntheticWhatsAppRecipientController extends Controller
         try {
             DB::transaction(function () use ($request, $staff, $audit, $data, $phone) {
                 $actor = StaffUser::query()->lockForUpdate()->findOrFail($staff->id);
-                abort_unless(SyntheticWhatsAppOutbox::eligibleStaff($actor), 422);
+                abort_unless(AlertStaff::eligible($actor), 422);
                 $table = DB::table('synthetic_whatsapp_recipients');
                 $existing = (clone $table)->where('staff_id', $actor->id)->exists();
                 $record = [

@@ -10,10 +10,13 @@ use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\MockWhatsAppProvider;
 use App\Monitoring\SyntheticWhatsAppOutbox;
 use App\Monitoring\WhatsAppCloudApiProvider;
+use App\Notifications\SyntheticAlertEmail;
+use App\Notifications\SyntheticAlertNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -60,9 +63,9 @@ class ClinicalRuleV2Test extends TestCase
             $this->assertFalse(ClinicalRuleV2::enabled());
             app()->instance('env', 'uat');
             $db->setDatabaseName('telenapas_synthetic_uat_test');
-            $staff = StaffUser::factory()->create();
+            $staff = StaffUser::factory()->create(['email' => 'researcher@example.invalid']);
             $staff->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
-            $other = StaffUser::factory()->create();
+            $other = StaffUser::factory()->create(['email' => 'assessor@example.invalid']);
             $other->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENILAI_HASIL']));
             $recipient = fn ($id, $phone) => ['staff_id' => $id, 'phone' => $phone, 'enabled' => true, 'verified' => true, 'consent' => true, 'levels' => ['KUNING', 'MERAH']];
             config(['whatsapp.synthetic_recipients' => [$recipient($staff->id, '+12025550123'), $recipient($staff->id, '+12025550123'), $recipient($other->id, '+12025550124')]]);
@@ -81,6 +84,16 @@ class ClinicalRuleV2Test extends TestCase
             config(['whatsapp.cloud' => ['enabled' => true, 'graph_version' => 'v99.0', 'phone_id' => '123',
                 'token' => 'fixture-token-not-real', 'test_destinations' => ['+12025550123']]]);
             $reference = (string) Str::uuid();
+            $generation = (string) Str::uuid();
+            try {
+                app(WhatsAppCloudApiProvider::class)->send('+12025550123', 'telenapas_alert_red', $reference);
+                $this->fail('Suspended Cloud API must reject outbound calls.');
+            } catch (\RuntimeException) {
+                Http::assertNothingSent();
+            }
+            config(['telenapas_notifications.whatsapp' => true, 'telenapas_notifications.whatsapp_generation' => $generation,
+                'telenapas_notifications.email' => true, 'telenapas_notifications.synthetic_email_staff_ids' => [$staff->id, $other->id]]);
+            Mail::fake();
             $this->assertSame('wamid.synthetic', app(WhatsAppCloudApiProvider::class)->send('+12025550123', 'telenapas_alert_red', $reference));
             Http::assertSent(fn ($request) => $request['template']['components'][0]['parameters'] === [['type' => 'text', 'text' => $reference]]);
             $version = 'SYNTHETIC-UAT-PR33-TEST';
@@ -113,6 +126,20 @@ class ClinicalRuleV2Test extends TestCase
             $this->assertDatabaseCount('synthetic_monitoring_cases', 4);
             $this->assertDatabaseCount('synthetic_whatsapp_outbox', 3);
             $this->assertDatabaseCount('notification_deliveries', 0);
+            $this->assertDatabaseCount('synthetic_notification_events', 3);
+            $this->assertDatabaseCount('synthetic_notification_deliveries', 3);
+            $this->assertDatabaseMissing('synthetic_notification_deliveries', ['staff_id' => $other->id]);
+            Mail::assertNothingSent();
+            $dispatcher = app(SyntheticAlertNotifications::class);
+            config(['telenapas_notifications.email' => false]);
+            $this->assertSame(0, $dispatcher->drainEmail());
+            config(['telenapas_notifications.email' => true]);
+            $this->assertSame(3, $dispatcher->drainEmail());
+            $this->assertSame(0, $dispatcher->drainEmail());
+            Mail::assertSentCount(3);
+            Mail::assertSent(SyntheticAlertEmail::class, fn ($mail) => $mail->hasTo('researcher@example.invalid'));
+            $this->assertSame(3, DB::table('synthetic_notification_deliveries')->where('status', 'SIMULATED')->count());
+            $this->assertDatabaseCount('synthetic_notification_events', 3);
             $this->api($other, 'GET', '/research/synthetic-monitoring')->assertForbidden();
             $red = $this->api($staff, 'GET', '/research/synthetic-monitoring')->assertOk()->assertJsonPath('data.0.level', 'MERAH')
                 ->assertJsonPath('data.0.deadline_at', '2026-12-02T14:30:20.000000Z')->json('data.0.id');
@@ -126,17 +153,35 @@ class ClinicalRuleV2Test extends TestCase
 
             $outbox = app(SyntheticWhatsAppOutbox::class);
             $mock = app(MockWhatsAppProvider::class);
-            config(['whatsapp.mock_failure' => true]);
-            $this->assertSame(3, $outbox->drain($mock));
+            // Legacy pending rows predate the generation column and must remain untouched.
+            $legacy = DB::table('synthetic_whatsapp_outbox')->where('case_id', $red)->first();
+            DB::table('synthetic_whatsapp_outbox')->where('id', $legacy->id)->update(['dispatch_generation' => null]);
+            config(['telenapas_notifications.whatsapp' => false]);
+            $this->artisan('telenapas:drain-synthetic-whatsapp')->expectsOutput('Outbound WhatsApp is suspended.')->assertExitCode(0);
+            $this->assertSame(0, $outbox->drain($mock));
+            $outbox->stage($red, $actors[3]->participant, 'MERAH');
+            $this->assertSame(3, DB::table('synthetic_whatsapp_outbox')->where('attempts', 0)->count());
+            config(['telenapas_notifications.whatsapp' => true, 'telenapas_notifications.whatsapp_generation' => (string) Str::uuid()]);
+            $this->assertSame(0, $outbox->drain($mock));
+            config(['telenapas_notifications.whatsapp_generation' => $generation, 'whatsapp.mock_failure' => true]);
+            $this->assertSame(2, $outbox->drain($mock));
+            $this->assertDatabaseHas('synthetic_whatsapp_outbox', ['id' => $legacy->id, 'status' => 'PENDING', 'attempts' => 0]);
+            // Restore only the test fixture so the rest of the existing lifecycle can run.
+            DB::table('synthetic_whatsapp_outbox')->where('id', $legacy->id)->update(['dispatch_generation' => $generation, 'attempts' => 1,
+                'status' => 'FAILED', 'next_attempt_at' => now()->utc()->addSeconds(30)]);
             $this->assertSame(0, $outbox->drain($mock));
             $this->assertSame(3, DB::table('synthetic_whatsapp_outbox')->where('status', 'FAILED')->count());
             $this->travel(30)->seconds();
-            config(['whatsapp.mock_failure' => false]);
+            config(['telenapas_notifications.whatsapp' => false, 'whatsapp.mock_failure' => false]);
+            $this->assertSame(0, $outbox->drain($mock));
+            $this->assertSame(3, DB::table('synthetic_whatsapp_outbox')->where('attempts', 1)->count());
+            config(['telenapas_notifications.whatsapp' => true]);
             $this->assertSame(3, $outbox->drain($mock));
             $this->assertSame(0, $outbox->drain($mock));
             $this->assertSame(3, DB::table('synthetic_whatsapp_outbox')->where('status', 'SENT')->count());
             $row = DB::table('synthetic_whatsapp_outbox')->first();
             DB::table('synthetic_whatsapp_outbox')->where('id', $row->id)->update(['provider_message_id' => 'wamid.synthetic']);
+            config(['telenapas_notifications.whatsapp' => false]);
             config(['whatsapp.webhook' => ['enabled' => true, 'app_secret' => 'fixture-webhook-secret', 'verify_token' => 'fixture-verify-token']]);
             $webhook = '/api/v1/webhooks/whatsapp';
             $this->get($webhook.'?hub.mode=subscribe&hub.verify_token=fixture-verify-token&hub.challenge=123')->assertOk()->assertContent('123');

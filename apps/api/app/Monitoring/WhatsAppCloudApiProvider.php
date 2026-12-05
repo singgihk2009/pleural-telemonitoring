@@ -2,6 +2,7 @@
 
 namespace App\Monitoring;
 
+use App\Notifications\NotificationChannels;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
@@ -14,7 +15,7 @@ final class WhatsAppCloudApiProvider implements WhatsAppProvider
         $phoneId = config('whatsapp.cloud.phone_id');
         $graphVersion = config('whatsapp.cloud.graph_version');
         $token = config('whatsapp.cloud.token');
-        if (! ClinicalRuleV2::enabled() || config('whatsapp.cloud.enabled') !== true
+        if (NotificationChannels::whatsappGeneration() === null || ! ClinicalRuleV2::enabled() || config('whatsapp.cloud.enabled') !== true
             || ! in_array($destination, (array) config('whatsapp.cloud.test_destinations'), true)
             || ! preg_match('/\A\+[1-9][0-9]{7,14}\z/', $destination)
             || ! in_array($template, ['telenapas_alert_yellow', 'telenapas_alert_red'], true)
