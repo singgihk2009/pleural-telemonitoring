@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Participant;
+use App\Models\ParticipantAssignment;
 use App\Models\ResearchRole;
 use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
@@ -14,6 +15,7 @@ use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Mockery;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Tests\TestCase;
 
@@ -71,9 +73,11 @@ class SyntheticSmtpTest extends TestCase
             Mail::shouldReceive('mailer')->with('telenapas_gmail')->andReturn($mailer);
             $mailer->shouldReceive('to')->with($researcher->email)->andReturn($pending);
             $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
+                ->andThrow(new TransportException('Connection could not be established with host "ssl://smtp.gmail.com:465": fixture'));
+            $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
                 ->andThrow(new UnexpectedResponseException('provider diagnostic must not leak', 451));
             $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
-                ->andThrow(new \RuntimeException('socket closed after DATA'));
+                ->andThrow(new TransportException('Connection timed out after DATA'));
             $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
                 ->andReturn(Mockery::mock(SentMessage::class));
             $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
@@ -81,10 +85,14 @@ class SyntheticSmtpTest extends TestCase
             $this->assertSame(1, $worker->drainEmail());
             $snapshot = $worker->inspect($delivery->id);
             $this->assertSame('PENDING', $snapshot->status);
-            $this->assertSame('TEMPORARY_REFUSAL', $snapshot->failure_code);
+            $this->assertSame('CONNECTION_FAILED', $snapshot->failure_code);
             $this->assertSame($now->addSeconds(30)->toDateTimeString(), $snapshot->next_attempt_at);
             $this->assertSame(0, $worker->drainEmail());
             $this->travel(30)->seconds();
+            $this->assertSame(1, $worker->drainEmail());
+            $this->assertSame('TEMPORARY_REFUSAL', $worker->inspect($delivery->id)->failure_code);
+            $this->assertSame(0, $worker->drainEmail());
+            $this->travel(60)->seconds();
             $this->assertSame(1, $worker->drainEmail());
             $this->assertSame('UNCERTAIN', $worker->inspect($delivery->id)->status);
             $this->assertSame(0, $worker->drainEmail());
@@ -127,6 +135,34 @@ class SyntheticSmtpTest extends TestCase
             $this->assertSame(5, $worker->inspect($secondId)->attempts);
             $this->assertSame(0, $worker->drainEmail());
             $this->assertTrue($worker->retry($secondId, false));
+            config(['telenapas_notifications.smtp_enabled' => true]);
+            $pending->shouldReceive('send')->with(Mockery::type(SyntheticAlertEmail::class))->once()
+                ->andThrow(new TransportException('Failed to authenticate on SMTP server with username "sensitive fixture".', 535));
+            $this->assertSame(1, $worker->drainEmail());
+            $this->assertSame('AUTHENTICATION_FAILED', $worker->inspect($secondId)->failure_code);
+            $this->assertSame('FAILED', $worker->inspect($secondId)->status);
+            $this->assertSame(0, $worker->drainEmail());
+
+            $backup = StaffUser::factory()->create(['email' => 'backup-fixture@example.org']);
+            $backup->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_CADANGAN']));
+            ParticipantAssignment::factory()->create(['responden_id' => $participant->id, 'pengguna_id' => $backup->id, 'jenis' => 'CADANGAN']);
+            config(['telenapas_notifications.smtp_verified_staff' => [$backup->id => $backup->email, $researcher->id => 'invalid']]);
+            $thirdCase = app(SyntheticMonitoring::class)->insert($participant, [
+                'date_wib' => '2026-12-07', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 70,
+            ], 'MERAH', ['ABSOLUTE_VAS'], $now);
+            $worker->stage($thirdCase, $participant, 'MERAH');
+            $this->assertDatabaseHas('synthetic_notification_deliveries', ['case_id' => $thirdCase, 'staff_id' => $backup->id]);
+            $this->assertDatabaseMissing('synthetic_notification_deliveries', ['case_id' => $thirdCase, 'staff_id' => $researcher->id]);
+            $summary = DB::table('audit_log')->where('entity_id', $thirdCase)->where('aksi', 'synthetic_notification.recipients_evaluated')->value('metadata_redacted');
+            $this->assertEquals(['outcome_code' => 'READY', 'purpose_code' => 'COUNTS_1_1_0'], json_decode($summary, true));
+            config(['telenapas_notifications.smtp_verified_staff' => []]);
+            $noRecipientCase = app(SyntheticMonitoring::class)->insert($participant, [
+                'date_wib' => '2026-12-08', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 70,
+            ], 'MERAH', ['ABSOLUTE_VAS'], $now);
+            $worker->stage($noRecipientCase, $participant, 'MERAH');
+            $this->assertDatabaseMissing('synthetic_notification_deliveries', ['case_id' => $noRecipientCase]);
+            $summary = DB::table('audit_log')->where('entity_id', $noRecipientCase)->where('aksi', 'synthetic_notification.recipients_evaluated')->value('metadata_redacted');
+            $this->assertEquals(['outcome_code' => 'NO_ELIGIBLE', 'purpose_code' => 'COUNTS_0_0_0'], json_decode($summary, true));
             $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_notification.email_claim_expired', 'entity_id' => (string) $delivery->id]);
         } finally {
             $this->travelBack();

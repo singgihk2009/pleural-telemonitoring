@@ -25,19 +25,44 @@ final class SyntheticAlertNotifications
         }
         $now = now()->utc();
         $mode = $this->transport->mode();
-        if (! DB::table('synthetic_notification_events')->insertOrIgnore(['case_id' => $case, 'created_at' => $now])
-            || ! NotificationChannels::enabled('email') || $mode === null) {
+        if (! DB::table('synthetic_notification_events')->insertOrIgnore(['case_id' => $case, 'created_at' => $now])) {
             return;
         }
-        foreach (StaffUser::whereIn('id', array_keys($this->addresses($mode)))->with('roles')->get() as $recipient) {
-            if ($this->eligible($recipient, $participant, $mode)) {
-                DB::table('synthetic_notification_deliveries')->insert([
-                    'case_id' => $case, 'staff_id' => $recipient->id, 'channel' => 'email', 'mode' => $mode,
-                    'recipient_hash' => $this->digest($recipient->email), 'status' => 'PENDING',
-                    'created_at' => $now, 'updated_at' => $now,
-                ]);
+        $counts = ['eligible' => 0, 'invalid' => 0, 'unavailable' => 0];
+        $status = 'DISABLED';
+        if (NotificationChannels::enabled('email')) {
+            $status = $mode === null ? 'INVALID_MODE' : 'READY';
+            if ($mode !== null) {
+                $addresses = $this->addresses($mode);
+                $configured = (array) config($mode === 'smtp'
+                    ? 'telenapas_notifications.smtp_verified_staff' : 'telenapas_notifications.synthetic_email_staff_ids');
+                $counts['invalid'] = max(0, count($configured) - count($addresses));
+                $counts['unavailable'] = count($addresses);
+                foreach (StaffUser::whereIn('id', array_keys($addresses))->get() as $recipient) {
+                    if (! $this->eligible($recipient, $participant, $mode)) {
+                        continue;
+                    }
+                    $counts['eligible']++;
+                    $counts['unavailable']--;
+                    DB::table('synthetic_notification_deliveries')->insert([
+                        'case_id' => $case, 'staff_id' => $recipient->id, 'channel' => 'email', 'mode' => $mode,
+                        'recipient_hash' => $this->digest($recipient->email), 'status' => 'PENDING',
+                        'created_at' => $now, 'updated_at' => $now,
+                    ]);
+                }
+                if ($counts['eligible'] === 0) {
+                    $status = 'NO_ELIGIBLE';
+                }
             }
         }
+        DB::table('audit_log')->insert([
+            'aksi' => 'synthetic_notification.recipients_evaluated', 'entity_type' => 'synthetic_notification_case',
+            'entity_id' => $case, 'terjadi_pada' => $now,
+            'metadata_redacted' => json_encode([
+                'outcome_code' => $status,
+                'purpose_code' => 'COUNTS_'.implode('_', $counts),
+            ], JSON_THROW_ON_ERROR),
+        ]);
     }
 
     public function drainEmail(): int
@@ -66,10 +91,11 @@ final class SyntheticAlertNotifications
             $case = DB::table('synthetic_monitoring_cases')->where('id', $delivery->case_id)->first();
             $participant = $case ? Participant::find($case->participant_id) : null;
             $staff = StaffUser::find($delivery->staff_id);
-            $authorized = $participant && $staff && $this->eligible($staff, $participant, $mode)
+            $authorized = $participant && $case->rule_version === ClinicalRuleV2::VERSION
+                && in_array($case->level, ['KUNING', 'MERAH'], true) && $staff && $this->eligible($staff, $participant, $mode)
                 && (($mode === 'array' && $delivery->recipient_hash === null) || $delivery->recipient_hash === $this->digest($staff->email));
-            $outcome = $authorized ? $this->transport->deliver($mode, $staff->email, $this->messageId($delivery)) : 'RECIPIENT_UNAVAILABLE';
-            $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
+            $outcome = $authorized ? $this->transport->deliver($mode, $staff->email, $this->messageId($delivery), $case->level) : 'RECIPIENT_UNAVAILABLE';
+            $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONNECTION_FAILED', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
                 && $delivery->attempts < self::MAX_ATTEMPTS;
             $status = match ($outcome) {
                 'ACCEPTED', 'SIMULATED', 'UNCERTAIN' => $outcome,
@@ -80,7 +106,7 @@ final class SyntheticAlertNotifications
                 'status' => $status, 'claim_token' => null, 'claimed_at' => null,
                 'failure_code' => in_array($status, ['ACCEPTED', 'SIMULATED'], true) ? null : $outcome,
                 'next_attempt_at' => $retry ? now()->utc()->addSeconds(30 * 2 ** ($delivery->attempts - 1)) : null,
-            ], 'synthetic_notification.email_processed', $outcome);
+            ], 'synthetic_notification.email_processed', $outcome, $delivery->attempts);
             $count++;
         }
 
@@ -121,7 +147,7 @@ final class SyntheticAlertNotifications
         if (! $staff || ! AlertStaff::eligible($staff) || ! $this->matchesAddress($staff, 'smtp')) {
             return 'NOT_AUTHORIZED';
         }
-        $outcome = $this->transport->deliver('smtp', $staff->email, Str::uuid().'@notifications.invalid', true);
+        $outcome = $this->transport->deliver('smtp', $staff->email, Str::uuid().'@notifications.invalid');
         $this->audit(null, 'synthetic_notification.smtp_smoke', $outcome);
 
         return $outcome;
@@ -144,23 +170,26 @@ final class SyntheticAlertNotifications
         return DB::table('synthetic_notification_deliveries')->where('channel', 'email');
     }
 
-    private function transition(Builder $query, int $id, array $changes, string $action, string $outcome): bool
+    private function transition(Builder $query, int $id, array $changes, string $action, string $outcome, ?int $attempt = null): bool
     {
-        return DB::transaction(function () use ($query, $id, $changes, $action, $outcome) {
+        return DB::transaction(function () use ($query, $id, $changes, $action, $outcome, $attempt) {
             if (! $query->update($changes + ['updated_at' => now()->utc()])) {
                 return false;
             }
-            $this->audit($id, $action, $outcome);
+            $this->audit($id, $action, $outcome, $attempt);
 
             return true;
         });
     }
 
-    private function audit(?int $id, string $action, string $outcome): void
+    private function audit(?int $id, string $action, string $outcome, ?int $attempt = null): void
     {
         DB::table('audit_log')->insert([
             'aksi' => $action, 'entity_type' => 'notification_delivery', 'entity_id' => $id === null ? null : (string) $id,
-            'terjadi_pada' => now()->utc(), 'metadata_redacted' => json_encode(['outcome_code' => $outcome], JSON_THROW_ON_ERROR),
+            'terjadi_pada' => now()->utc(), 'metadata_redacted' => json_encode([
+                'outcome_code' => $outcome,
+                ...($attempt === null ? [] : ['purpose_code' => 'ATTEMPT_'.$attempt]),
+            ], JSON_THROW_ON_ERROR),
         ]);
     }
 

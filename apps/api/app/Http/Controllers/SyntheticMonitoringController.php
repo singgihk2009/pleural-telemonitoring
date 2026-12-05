@@ -13,6 +13,7 @@ use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -55,6 +56,10 @@ class SyntheticMonitoringController extends Controller
         $emails = $v2 ? DB::table('synthetic_notification_deliveries')->where('channel', 'email')
             ->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->get(['case_id', 'id', 'mode', 'status', 'attempts', 'failure_code'])->groupBy('case_id') : collect();
+        $recipientSummaries = $v2 ? DB::table('audit_log')->where('entity_type', 'synthetic_notification_case')
+            ->where('aksi', 'synthetic_notification.recipients_evaluated')->whereIn('entity_id', $page->getCollection()->pluck('id'))
+            ->pluck('metadata_redacted', 'entity_id') : collect();
+        $emailHistory = $this->emailHistory($emails->flatten()->pluck('id')->map(fn ($id) => (string) $id)->all());
         $contacts = $v2 ? DB::table('synthetic_v2_contacts')->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->pluck('contacted_at', 'case_id') : collect();
         $schedules = $v2 ? DB::table('synthetic_v2_repeat_schedules')->whereIn('case_id', $page->getCollection()->pluck('id'))
@@ -76,9 +81,11 @@ class SyntheticMonitoringController extends Controller
                     'mock_deliveries' => $deliveries->get($row->id, collect())->map(fn ($delivery) => [
                         'staff_id' => $delivery->recipient_id, 'status' => $delivery->status, 'attempts' => $delivery->attempts,
                     ])->all(),
+                    'email_recipient_summary' => $this->emailRecipientSummary($recipientSummaries->get($row->id)),
                     'email_deliveries' => $emails->get($row->id, collect())->map(fn ($delivery) => [
                         'id' => $delivery->id, 'mode' => $delivery->mode, 'status' => $delivery->status,
                         'attempts' => $delivery->attempts, 'failure_code' => $delivery->failure_code,
+                        'history' => $emailHistory->get($delivery->id, collect())->all(),
                     ])->all(),
                     'study_day' => $days->get($row->entry_id),
                     'evaluated_at' => $this->stamp($row->created_at),
@@ -283,6 +290,47 @@ class SyntheticMonitoringController extends Controller
         $token = $actor->tokens()->whereKey($request->user()->currentAccessToken()->id)->first();
         abort_unless($token && $token->expires_at?->isFuture() && $token->can('api'), 401);
         Gate::forUser($actor)->authorize('create', Participant::class);
+    }
+
+    private function emailRecipientSummary(?string $raw): ?array
+    {
+        $metadata = $raw === null ? null : json_decode($raw, true);
+        $status = $metadata['outcome_code'] ?? null;
+        if (! in_array($status, ['DISABLED', 'INVALID_MODE', 'READY', 'NO_ELIGIBLE'], true)
+            || ! preg_match('/\ACOUNTS_([0-9]+)_([0-9]+)_([0-9]+)\z/', $metadata['purpose_code'] ?? '', $counts)) {
+            return null;
+        }
+
+        return ['status' => $status, 'eligible' => (int) $counts[1], 'invalid' => (int) $counts[2], 'unavailable' => (int) $counts[3]];
+    }
+
+    private function emailHistory(array $deliveryIds): Collection
+    {
+        if ($deliveryIds === []) {
+            return collect();
+        }
+        $actions = [
+            'synthetic_notification.email_processed' => 'ATTEMPT',
+            'synthetic_notification.email_claim_expired' => 'CLAIM_EXPIRED',
+            'synthetic_notification.email_retry_requested' => 'MANUAL_RETRY',
+        ];
+        $ranked = DB::table('audit_log')->where('entity_type', 'notification_delivery')
+            ->whereIn('entity_id', $deliveryIds)->whereIn('aksi', array_keys($actions))
+            ->select('id', 'entity_id', 'aksi', 'terjadi_pada', 'metadata_redacted')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY entity_id ORDER BY terjadi_pada DESC, id DESC) AS position');
+
+        return DB::query()->fromSub($ranked, 'history')->where('position', '<=', 20)->orderBy('position')->get()
+            ->groupBy('entity_id')->map(fn ($rows) => $rows->map(function ($row) use ($actions) {
+                $metadata = json_decode($row->metadata_redacted, true);
+
+                $attempt = preg_match('/\AATTEMPT_([1-9][0-9]*)\z/', $metadata['purpose_code'] ?? '', $matches)
+                    ? (int) $matches[1] : null;
+
+                return [
+                    'action' => $actions[$row->aksi], 'at' => $this->stamp($row->terjadi_pada),
+                    'outcome' => $metadata['outcome_code'] ?? null, 'attempt' => $attempt,
+                ];
+            }));
     }
 
     private function researcher(): void
