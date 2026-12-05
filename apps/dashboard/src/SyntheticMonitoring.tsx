@@ -3,11 +3,14 @@ import { ApiError, request, type Session } from './api'
 
 const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
 const states = ['BARU', 'DIKONFIRMASI', 'DITINDAKLANJUTI', 'SELESAI']
+type EmailHistory = { action: 'ATTEMPT' | 'CLAIM_EXPIRED' | 'MANUAL_RETRY'; at: string; outcome: string | null; attempt: number | null }
+type RecipientSummary = { status: string; eligible: number; invalid: number; unavailable: number }
 type Row = {
   id: string; level: string; step: number; state: string; participant_code: string; date_wib: string;
   instrument_version: string | null; rule_version: string; rules: string[]; deadline_at: string | null;
   vas: number | null; baseline: number | null; delta: number | null; sla_breached: boolean;
-  email_deliveries?: { id: number; mode: string; status: string; attempts: number; failure_code: string | null }[];
+  email_deliveries?: { id: number; mode: string; status: string; attempts: number; failure_code: string | null; history?: EmailHistory[] }[];
+  email_recipient_summary?: RecipientSummary | null;
   acknowledged_at?: string | null; contacted_at?: string | null; manual_repeat_at?: string | null;
   study_day?: number | null; evaluated_at?: string; answers?: { code: string; value: string }[];
   escalated_at?: string | null; escalation_reason?: string | null;
@@ -25,6 +28,19 @@ const emailStatus: Record<string, string> = {
   FAILED: 'Gagal, perlu diperiksa',
   UNCERTAIN: 'Hasil tidak pasti, perlu diperiksa',
   CANCELLED: 'Dibatalkan karena penerima tidak berwenang',
+}
+
+const emailHistoryAction = { ATTEMPT: 'Percobaan', CLAIM_EXPIRED: 'Klaim worker kedaluwarsa', MANUAL_RETRY: 'Retry manual' }
+
+function RecipientStatus({ summary }: {summary: RecipientSummary}) {
+  if (summary.status === 'DISABLED') return <p>Pengiriman email dinonaktifkan.</p>
+  if (summary.status === 'INVALID_MODE') return <p>Mode email tidak valid. Periksa konfigurasi.</p>
+  return <>
+    {summary.eligible === 0 && <p role="status">Tidak ada penerima email berwenang untuk alert ini.</p>}
+    {(summary.invalid > 0 || summary.unavailable > 0) && <p>
+      Perlu diperiksa · {summary.invalid} konfigurasi tidak valid · {summary.unavailable} akun tidak tersedia atau tidak memenuhi syarat.
+    </p>}
+  </>
 }
 
 function Deadline({ deadline, active, breached }: { deadline: string; active: boolean; breached: boolean }) {
@@ -118,10 +134,18 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
         {row.email_deliveries && row.level !== 'HIJAU' && <div>
           <p>Email · {row.email_deliveries.length ? 'Status pengiriman' : 'Tidak ada pengiriman tercatat'}</p>
+          {row.email_recipient_summary && <RecipientStatus summary={row.email_recipient_summary} />}
           <ul>{row.email_deliveries.map(delivery => <li key={delivery.id}>
             #{delivery.id} · {delivery.mode === 'smtp' ? 'SMTP' : 'Simulasi'} · {emailStatus[delivery.status] ?? delivery.status}
             {' · '}{delivery.attempts} percobaan
             {delivery.failure_code && <> · {delivery.failure_code}</>}
+            {!!delivery.history?.length && <details>
+              <summary>Riwayat percobaan email #{delivery.id}</summary>
+              <ol>{delivery.history.map((entry, index) => <li key={index}>
+                {stamp(entry.at)} WIB · {emailHistoryAction[entry.action]}{entry.attempt !== null ? ` #${entry.attempt}` : ''}
+                {entry.outcome ? ` · ${entry.outcome}` : ''}
+              </li>)}</ol>
+            </details>}
           </li>)}</ul>
         </div>}
         {row.acknowledged_at && <p>Konfirmasi {stamp(row.acknowledged_at)} WIB</p>}

@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Monitoring\ClinicalRuleV2;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
@@ -29,14 +30,14 @@ final class SyntheticEmailTransport
     }
 
     /** Return only controlled outcomes. Provider exception text may contain secrets. */
-    public function deliver(string $mode, string $address, string $messageId, bool $smoke = false): string
+    public function deliver(string $mode, string $address, string $messageId, ?string $level = null): string
     {
         if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email') || $mode !== $this->mode()
             || ($mode === 'smtp' && ! $this->smtpReady())) {
             return 'CONFIGURATION';
         }
         try {
-            $message = new SyntheticAlertEmail($messageId, $smoke);
+            $message = new SyntheticAlertEmail($messageId, $level);
             if ($mode === 'smtp') {
                 $message->from(config('mail.mailers.telenapas_gmail.username'), 'TeleNapas');
             }
@@ -55,6 +56,21 @@ final class SyntheticEmailTransport
                 $code >= 500 && $code < 600 => 'PERMANENT_REFUSAL',
                 default => 'UNCERTAIN',
             };
+        } catch (TransportException $failure) {
+            if ($mode !== 'smtp') {
+                return 'SIMULATION_ERROR';
+            }
+            // These Symfony diagnostics identify errors before MAIL FROM or DATA.
+            // Never store the diagnostic itself, which may include credentials.
+            if (str_starts_with($failure->getMessage(), 'Connection could not be established with host "ssl://smtp.gmail.com:465":')) {
+                return 'CONNECTION_FAILED';
+            }
+            if (str_starts_with($failure->getMessage(), 'Failed to authenticate on SMTP server with username ')
+                || str_starts_with($failure->getMessage(), 'Failed to find an authenticator supported by the SMTP server')) {
+                return $failure->getCode() >= 400 && $failure->getCode() < 500 ? 'TEMPORARY_REFUSAL' : 'AUTHENTICATION_FAILED';
+            }
+
+            return 'UNCERTAIN';
         } catch (Throwable) {
             return $mode === 'smtp' ? 'UNCERTAIN' : 'SIMULATION_ERROR';
         }

@@ -140,7 +140,13 @@ class ClinicalRuleV2Test extends TestCase
             $this->assertDatabaseCount('synthetic_notification_events', 3);
             $this->api($other, 'GET', '/research/synthetic-monitoring')->assertForbidden();
             $red = $this->api($staff, 'GET', '/research/synthetic-monitoring')->assertOk()->assertJsonPath('data.0.level', 'MERAH')
-                ->assertJsonPath('data.0.deadline_at', '2026-12-02T14:30:20.000000Z')->json('data.0.id');
+                ->assertJsonPath('data.0.deadline_at', '2026-12-02T14:30:20.000000Z')
+                ->assertJsonPath('data.0.email_recipient_summary.eligible', 1)
+                ->assertJsonPath('data.0.email_recipient_summary.unavailable', 1)
+                ->assertJsonPath('data.0.email_deliveries.0.history.0.outcome', 'SIMULATED')
+                ->assertJsonPath('data.0.email_deliveries.0.history.0.attempt', 1)
+                ->assertJsonPath('data.0.acknowledged_at', null)
+                ->assertDontSee('researcher@example.invalid')->json('data.0.id');
             $this->api($staff, 'POST', "/research/synthetic-monitoring/{$red}/follow-up", ['expected_step' => 0])->assertOk();
             $this->api($staff, 'GET', '/research/synthetic-monitoring')->assertOk()->assertJsonPath('data.0.contacted_at', null);
             $this->api($staff, 'POST', "/research/synthetic-monitoring/{$red}/contact")->assertCreated();

@@ -28,14 +28,20 @@ test('shows redacted failure and SMTP acceptance without implying acknowledgment
     data: [{
       id: 'CASE', level: 'MERAH', step: 0, state: 'BARU', participant_code: 'SYN-UAT-EMAIL',
       date_wib: '2026-12-05', rules: ['ABSOLUTE_VAS'], rule_version: 'CLINICAL-VAS-V2',
+      email_recipient_summary: {status: 'READY', eligible: 2, invalid: 1, unavailable: 0},
       email_deliveries: [
-        {id: 1, mode: 'smtp', status: 'UNCERTAIN', attempts: 1, failure_code: 'LEASE_EXPIRED'},
+        {id: 1, mode: 'smtp', status: 'UNCERTAIN', attempts: 1, failure_code: 'LEASE_EXPIRED', history: [
+          {action: 'CLAIM_EXPIRED', at: '2026-12-05T00:05:00Z', outcome: 'LEASE_EXPIRED', attempt: null},
+        ]},
         {id: 2, mode: 'smtp', status: 'ACCEPTED', attempts: 1, failure_code: null},
       ],
     }],
   })
   render(<SyntheticMonitoring session={{token: 'SYNTHETIC', expiresAt: '2099-01-01'}} onExpired={vi.fn()} />)
   expect(await screen.findByText(/Hasil tidak pasti, perlu diperiksa.*LEASE_EXPIRED/)).toBeTruthy()
+  expect(screen.getByText(/1 konfigurasi tidak valid/)).toBeTruthy()
+  expect(screen.getByText('Riwayat percobaan email #1')).toBeTruthy()
+  expect(screen.getByText(/Klaim worker kedaluwarsa/)).toBeTruthy()
   expect(screen.getByText(/Diterima SMTP, status baca tidak diketahui/)).toBeTruthy()
   expect(screen.getByRole('button', {name: 'Konfirmasi'})).toBeTruthy()
 })

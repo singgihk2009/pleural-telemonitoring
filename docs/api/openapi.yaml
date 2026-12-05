@@ -1544,6 +1544,16 @@ paths:
                           state: {type: string}
                           step: {type: integer}
                           deadline_at: {type: [string, 'null'], format: date-time}
+                          email_recipient_summary:
+                            type: [object, 'null']
+                            description: Redacted recipient eligibility counts at alert creation. Null for historical alerts without an evaluation.
+                            required: [status, eligible, invalid, unavailable]
+                            properties:
+                              status: {type: string, enum: [DISABLED, INVALID_MODE, READY, NO_ELIGIBLE]}
+                              eligible: {type: integer, minimum: 0}
+                              invalid: {type: integer, minimum: 0}
+                              unavailable: {type: integer, minimum: 0}
+                          acknowledged_at: {type: [string, 'null'], format: date-time}
                           email_deliveries:
                             type: array
                             description: Redacted email delivery state for V2 cases. ACCEPTED means SMTP accepted the message.
@@ -1556,6 +1566,18 @@ paths:
                                 status: {type: string, enum: [PENDING, PROCESSING, SIMULATED, ACCEPTED, FAILED, UNCERTAIN, CANCELLED]}
                                 attempts: {type: integer, minimum: 0}
                                 failure_code: {type: [string, 'null']}
+                                history:
+                                  type: array
+                                  maxItems: 20
+                                  description: Latest redacted attempt, worker expiry, and manual retry events.
+                                  items:
+                                    type: object
+                                    required: [action, at, outcome, attempt]
+                                    properties:
+                                      action: {type: string, enum: [ATTEMPT, CLAIM_EXPIRED, MANUAL_RETRY]}
+                                      at: {type: string, format: date-time}
+                                      outcome: {type: [string, 'null']}
+                                      attempt: {type: [integer, 'null'], minimum: 1}
                           sla_breached: {type: boolean}
                           escalated_at: {type: [string, 'null'], format: date-time}
                           escalation_reason:
