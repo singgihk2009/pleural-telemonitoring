@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, act, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AndroidAccess } from './AndroidAccess'
 import { generatePin } from './pin'
@@ -90,9 +90,23 @@ function mount(p = participant, s = session) {
     <AndroidAccess participant={p} session={s} disabled={false} onExpired={onExpired} />,
   )
 }
+async function mountReady(p = participant, s = session) {
+  let view!: ReturnType<typeof mount>
+  await act(async () => { view = mount(p, s) })
+  return view
+}
+function credentialPanel() {
+  return within(screen.getByRole('region', { name: 'Akses Aplikasi Android' }))
+}
+function credentialButton(name: string) {
+  return credentialPanel().getByRole('button', { name })
+}
+async function completeMockAction(name: string) {
+  await act(async () => fireEvent.click(credentialButton(name)))
+}
 async function issue() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  return screen.findByRole('region', { name: 'PIN Android berhasil diterbitkan' })
+  await completeMockAction('Terbitkan PIN Android')
+  return credentialPanel().getByRole('region', { name: 'PIN Android berhasil diterbitkan' })
 }
 test('Web Crypto rejection sampling preserves leading zeros', () => {
   vi.mocked(crypto.getRandomValues)
@@ -113,7 +127,7 @@ test('no insecure randomness fallback', () => {
 })
 test('issue uses existing contract; one-time PIN clears on close and reopen, never persisted', async () => {
   const persist = vi.spyOn(Storage.prototype, 'setItem')
-  const view = mount()
+  const view = await mountReady()
   await issue()
   expect(screen.getByText('000042')).toBeTruthy()
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
@@ -128,14 +142,14 @@ test('issue uses existing contract; one-time PIN clears on close and reopen, nev
   fireEvent.click(screen.getByRole('button', { name: 'Tutup PIN' }))
   expect(screen.queryByText('000042')).toBeNull()
   view.unmount()
-  mount()
-  await screen.findByRole('button', { name: 'Reset PIN Android' })
+  await mountReady()
+  expect(credentialButton('Reset PIN Android')).toBeTruthy()
   expect(screen.queryByText('000042')).toBeNull()
 })
 test('reset and revoke require confirmation; reset reveals only the successful new PIN', async () => {
   status = 'AKTIF'
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset PIN Android' }))
+  await mountReady()
+  fireEvent.click(credentialButton('Reset PIN Android'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
   expect(document.activeElement).toBe(
     screen.getByRole('group', { name: 'Konfirmasi reset PIN' }),
@@ -145,13 +159,13 @@ test('reset and revoke require confirmation; reset reveals only the successful n
     screen.getByRole('button', { name: 'Reset PIN Android' }),
   )
   fireEvent.click(screen.getByRole('button', { name: 'Reset PIN Android' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Ya, reset PIN' }))
-  await screen.findByText('000042')
+  await completeMockAction('Ya, reset PIN')
+  expect(credentialPanel().getByText('000042')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Tutup PIN' }))
   fireEvent.click(screen.getByRole('button', { name: 'Cabut Akses Android' }))
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: 'Ya, cabut akses' }))
-  await screen.findByText('Dicabut')
+  await completeMockAction('Ya, cabut akses')
+  expect(credentialPanel().getByText('Dicabut')).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
   expect(screen.queryByText('000042')).toBeNull()
 })
@@ -169,28 +183,30 @@ test.each(['KONTROL', 'SELESAI', 'DROP_OUT'])(
   },
 )
 test('status loading and error are authoritative; retry recovers without guessed state', async () => {
-  handler = () => json({}, 503)
+  let finishRead!: (response: Response) => void
+  handler = () => new Promise<Response>(resolve => { finishRead = resolve })
   mount()
   expect(screen.getByText('Memuat…')).toBeTruthy()
-  await screen.findByRole('alert')
+  await act(async () => finishRead(json({}, 503)))
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.queryByText('Belum diterbitkan')).toBeNull()
   handler = () => undefined
-  fireEvent.click(screen.getByRole('button', { name: 'Muat ulang status Android' }))
-  await screen.findByText('Belum diterbitkan')
+  await completeMockAction('Muat ulang status Android')
+  expect(credentialPanel().getByText('Belum diterbitkan')).toBeTruthy()
 })
 test.each([401, 403])('permission/session %s denies controls', async (code) => {
   handler = () => json({}, code)
-  mount()
-  await waitFor(() => expect(onExpired).toHaveBeenCalled())
+  await mountReady()
+  expect(onExpired).toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: 'Terbitkan PIN Android' })).toBeNull()
 })
 test.each([422, 500])(
   'failed issuance %s never reveals plaintext and requires status reload',
   async (code) => {
     handler = (method) => (method === 'POST' ? json({}, code) : undefined)
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-    await screen.findByRole('alert')
+    await mountReady()
+    await completeMockAction('Terbitkan PIN Android')
+    expect(credentialPanel().getByRole('alert')).toBeTruthy()
     expect(screen.queryByText('000042')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Terbitkan PIN Android' })).toBeNull()
   },
@@ -203,8 +219,8 @@ test('duplicate clicks cause only one pending issuance; closing/logging out cann
           resolve = done
         })
       : undefined
-  const view = mount()
-  const button = await screen.findByRole('button', { name: 'Terbitkan PIN Android' })
+  const view = await mountReady()
+  const button = credentialButton('Terbitkan PIN Android')
   fireEvent.click(button)
   fireEvent.click(button)
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
@@ -216,17 +232,19 @@ test('duplicate clicks cause only one pending issuance; closing/logging out cann
   expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1)
 })
 test('participant and staff session changes clear the PIN', async () => {
-  const view = mount()
+  const view = await mountReady()
   await issue()
   status = 'BELUM_DITERBITKAN'
-  view.rerender(
-    <AndroidAccess
-      participant={{ ...participant, id: 'synthetic-other' }}
-      session={session}
-      disabled={false}
-      onExpired={onExpired}
-    />,
-  )
+  await act(async () => {
+    view.rerender(
+      <AndroidAccess
+        participant={{ ...participant, id: 'synthetic-other' }}
+        session={session}
+        disabled={false}
+        onExpired={onExpired}
+      />,
+    )
+  })
   expect(screen.queryByText('000042')).toBeNull()
   await issue()
   view.rerender(
@@ -240,9 +258,12 @@ test('participant and staff session changes clear the PIN', async () => {
   expect(screen.queryByText('000042')).toBeNull()
 })
 test('session expiry clears visible PIN and invalidates the workspace', async () => {
-  mount(participant, { ...session, expiresAt: new Date(Date.now() + 1500).toISOString() })
+  vi.useFakeTimers()
+  await mountReady(participant, { ...session, expiresAt: new Date(Date.now() + 1500).toISOString() })
   await issue()
-  await waitFor(() => expect(onExpired).toHaveBeenCalled(), { timeout: 2500 })
+  expect(screen.getByText('000042')).toBeTruthy()
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+  expect(onExpired).toHaveBeenCalled()
   expect(screen.queryByText('000042')).toBeNull()
 })
 test('a forbidden status recheck after successful write cannot reveal a PIN', async () => {
@@ -251,21 +272,16 @@ test('a forbidden status recheck after successful write cannot reveal a PIN', as
     if (method === 'POST') wrote = true
     return method === 'GET' && wrote ? json({}, 403) : undefined
   }
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  await waitFor(() => expect(onExpired).toHaveBeenCalled())
+  await mountReady()
+  await completeMockAction('Terbitkan PIN Android')
+  expect(onExpired).toHaveBeenCalled()
   expect(screen.queryByText('000042')).toBeNull()
 })
 test('unsaved participant status change disables credential mutations', async () => {
-  render(
-    <AndroidAccess
-      participant={participant}
-      session={session}
-      disabled
-      onExpired={onExpired}
-    />,
-  )
-  const button = await screen.findByRole('button', { name: 'Terbitkan PIN Android' })
+  await act(async () => {
+    render(<AndroidAccess participant={participant} session={session} disabled onExpired={onExpired} />)
+  })
+  const button = credentialButton('Terbitkan PIN Android')
   expect(button.hasAttribute('disabled')).toBe(true)
   fireEvent.click(button)
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0)
@@ -279,9 +295,9 @@ test('concurrently revoked status suppresses a newly issued PIN', async () => {
       ? json({ data: { status: 'DICABUT', revision: revisionB } })
       : undefined
   }
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  await screen.findByRole('alert')
+  await mountReady()
+  await completeMockAction('Terbitkan PIN Android')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.queryByText('000042')).toBeNull()
   expect(screen.getByText(/PIN operasi ini sudah diganti/)).toBeTruthy()
 })
@@ -294,16 +310,16 @@ test('an AKTIF credential with another revision never reveals the superseded PIN
       ? json({ data: { status: 'AKTIF', revision: revisionB } })
       : undefined
   }
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  await screen.findByRole('alert')
+  await mountReady()
+  await completeMockAction('Terbitkan PIN Android')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.queryByText('000042')).toBeNull()
   expect(screen.getByText(/PIN operasi ini sudah diganti/)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Muat ulang status Android' })).toBeTruthy()
 })
 
 test('an open one-time display hides immediately during revision verification and clears if superseded', async () => {
-  mount()
+  await mountReady()
   await issue()
   let finishVerification!: (response: Response) => void
   handler = (method) => method === 'GET'
@@ -314,24 +330,28 @@ test('an open one-time display hides immediately during revision verification an
   expect(calls).toHaveLength(beforeFocus + 1)
   expect(screen.queryByText('000042')).toBeNull()
   await act(async () => finishVerification(json({ data: { status: 'AKTIF', revision: revisionB } })))
-  await screen.findByRole('alert')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.queryByRole('region', { name: 'PIN Android berhasil diterbitkan' })).toBeNull()
 })
 
 test('hidden view cannot reveal plaintext; returning requires a matching server revision', async () => {
-  mount()
+  await mountReady()
   await issue()
   const hidden = vi.spyOn(document, 'visibilityState', 'get')
   hidden.mockReturnValue('hidden')
   fireEvent(document, new Event('visibilitychange'))
   expect(screen.queryByText('000042')).toBeNull()
   hidden.mockReturnValue('visible')
-  fireEvent(document, new Event('visibilitychange'))
-  await screen.findByText('000042')
-  revision = revisionB
-  fireEvent.click(screen.getByRole('button', { name: 'Verifikasi ulang PIN' }))
+  await act(async () => fireEvent(document, new Event('visibilitychange')))
+  expect(credentialPanel().getByText('000042')).toBeTruthy()
+  let finishVerification!: (response: Response) => void
+  handler = (method) => method === 'GET'
+    ? new Promise<Response>(resolve => { finishVerification = resolve })
+    : undefined
+  fireEvent.click(credentialButton('Verifikasi ulang PIN'))
   expect(screen.queryByText('000042')).toBeNull()
-  await screen.findByRole('alert')
+  await act(async () => finishVerification(json({ data: { status: 'AKTIF', revision: revisionB } })))
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
 })
 
 test('lost issuance response is not cancellation; reload and confirmed reset recover safely', async () => {
@@ -345,20 +365,20 @@ test('lost issuance response is not cancellation; reload and confirmed reset rec
     }
     return undefined
   }
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  await screen.findByRole('alert')
+  await mountReady()
+  await completeMockAction('Terbitkan PIN Android')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toMatch(/bukan konfirmasi pembatalan/)
   expect(screen.queryByText('000042')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Muat ulang status Android' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset PIN Android' }))
+  await completeMockAction('Muat ulang status Android')
+  fireEvent.click(credentialButton('Reset PIN Android'))
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
   vi.mocked(crypto.getRandomValues).mockImplementation((array) => {
     ;(array as Uint32Array)[0] = 7
     return array
   })
-  fireEvent.click(screen.getByRole('button', { name: 'Ya, reset PIN' }))
-  await screen.findByText('000007')
+  await completeMockAction('Ya, reset PIN')
+  expect(credentialPanel().getByText('000007')).toBeTruthy()
   expect(calls.filter((c) => c.method === 'POST')[1].body).toEqual({
     pin: '000007',
     expected_revision: revisionA,
@@ -374,16 +394,19 @@ test('pending write warns before unload; aborted client work cannot revive a los
         })
       : undefined
   const pending = vi.fn()
-  const view = render(
-    <AndroidAccess
-      participant={participant}
-      session={session}
-      disabled={false}
-      onExpired={onExpired}
-      onPendingChange={pending}
-    />,
-  )
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
+  let view!: ReturnType<typeof mount>
+  await act(async () => {
+    view = render(
+      <AndroidAccess
+        participant={participant}
+        session={session}
+        disabled={false}
+        onExpired={onExpired}
+        onPendingChange={pending}
+      />,
+    )
+  })
+  fireEvent.click(credentialButton('Terbitkan PIN Android'))
   expect(pending).toHaveBeenCalledWith(true)
   const unload = new Event('beforeunload', { cancelable: true })
   fireEvent(window, unload)
@@ -407,8 +430,8 @@ test.each(['participant', 'session'])(
             resolve = done
           })
         : undefined
-    const view = mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
+    const view = await mountReady()
+    fireEvent.click(credentialButton('Terbitkan PIN Android'))
     view.rerender(
       <AndroidAccess
         participant={
@@ -431,10 +454,10 @@ test('409 conflicts suppress PIN and require a fresh status before another confi
   status = 'AKTIF'
   revision = revisionA
   handler = (method) => (method === 'POST' ? json({}, 409) : undefined)
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Reset PIN Android' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Ya, reset PIN' }))
-  await screen.findByRole('alert')
+  await mountReady()
+  fireEvent.click(credentialButton('Reset PIN Android'))
+  await completeMockAction('Ya, reset PIN')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.getByRole('alert').textContent).toMatch(/Revisi kredensial sudah berubah/)
   expect(screen.queryByText('000042')).toBeNull()
   expect(calls.find((c) => c.method === 'POST')?.body?.expected_revision).toBe(revisionA)
@@ -502,8 +525,8 @@ test('successful HTTP response without a revision receipt cannot reveal a PIN', 
     }
     return undefined
   }
-  mount()
-  fireEvent.click(await screen.findByRole('button', { name: 'Terbitkan PIN Android' }))
-  await screen.findByRole('alert')
+  await mountReady()
+  await completeMockAction('Terbitkan PIN Android')
+  expect(credentialPanel().getByRole('alert')).toBeTruthy()
   expect(screen.queryByText('000042')).toBeNull()
 })
