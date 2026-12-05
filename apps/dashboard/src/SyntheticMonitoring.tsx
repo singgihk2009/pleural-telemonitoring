@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { SyntheticWhatsAppRecipients } from './SyntheticWhatsAppRecipients'
 import { ApiError, request, type Session } from './api'
 
 const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
@@ -8,7 +7,8 @@ type Row = {
   id: string; level: string; step: number; state: string; participant_code: string; date_wib: string;
   instrument_version: string | null; rule_version: string; rules: string[]; deadline_at: string | null;
   vas: number | null; baseline: number | null; delta: number | null; sla_breached: boolean;
-  mock_deliveries?: { staff_id: number; status: string; attempts: number }[]; acknowledged_at?: string | null; contacted_at?: string | null; manual_repeat_at?: string | null;
+  email_deliveries?: { id: number; mode: string; status: string; attempts: number; failure_code: string | null }[];
+  acknowledged_at?: string | null; contacted_at?: string | null; manual_repeat_at?: string | null;
   study_day?: number | null; evaluated_at?: string; answers?: { code: string; value: string }[];
   escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
@@ -16,6 +16,16 @@ type Row = {
 type Page = { synthetic_uat: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
 const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
 const base = '/research/synthetic-monitoring'
+
+const emailStatus: Record<string, string> = {
+  ACCEPTED: 'Diterima SMTP, status baca tidak diketahui',
+  SIMULATED: 'Disimulasikan',
+  PENDING: 'Menunggu pengiriman',
+  PROCESSING: 'Sedang diproses',
+  FAILED: 'Gagal, perlu diperiksa',
+  UNCERTAIN: 'Hasil tidak pasti, perlu diperiksa',
+  CANCELLED: 'Dibatalkan karena penerima tidak berwenang',
+}
 
 function Deadline({ deadline, active, breached }: { deadline: string; active: boolean; breached: boolean }) {
   const [now, setNow] = useState(Date.now)
@@ -49,7 +59,6 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [recipients, setRecipients] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams({ page: String(page) })
@@ -98,10 +107,6 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
       onClick={() => { void update(base + '/escalations', {}) }}>Periksa eskalasi SLA simulasi</button>}
     {notice && <p role="status">{notice}</p>}
     {error ? <p role="alert">{error}</p> : !results ? <p>Memuat simulasi…</p> : <>
-      {results.clinical_rule_v2 && <>
-        <button type="button" className="secondary" aria-expanded={recipients} onClick={() => setRecipients(value => !value)}>Pengaturan penerima WhatsApp</button>
-        {recipients && <SyntheticWhatsAppRecipients session={session} onExpired={onExpired} />}
-      </>}
       {results.v2_counts && <p>Semua assessment V2 · Hijau {results.v2_counts.HIJAU} · Kuning {results.v2_counts.KUNING} · Merah {results.v2_counts.MERAH}</p>}
       {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
       {results.data.map(row => <article key={row.id}>
@@ -111,9 +116,14 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         {row.evaluated_at && <p>Hari {row.study_day ?? '—'} · Evaluasi {stamp(row.evaluated_at)} WIB</p>}
         {!!row.answers?.length && <ul>{row.answers.map(answer => <li key={answer.code}>{answer.code}: {answer.value}</li>)}</ul>}
         {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
-        {row.mock_deliveries && row.level !== 'HIJAU' && <p>WhatsApp simulasi: {row.mock_deliveries.length
-          ? row.mock_deliveries.map(delivery => `Staf #${delivery.staff_id}: ${delivery.status} (${delivery.attempts} percobaan)`).join(', ')
-          : 'Tidak ada penerima berwenang'}</p>}
+        {row.email_deliveries && row.level !== 'HIJAU' && <div>
+          <p>Email · {row.email_deliveries.length ? 'Status pengiriman' : 'Tidak ada pengiriman tercatat'}</p>
+          <ul>{row.email_deliveries.map(delivery => <li key={delivery.id}>
+            #{delivery.id} · {delivery.mode === 'smtp' ? 'SMTP' : 'Simulasi'} · {emailStatus[delivery.status] ?? delivery.status}
+            {' · '}{delivery.attempts} percobaan
+            {delivery.failure_code && <> · {delivery.failure_code}</>}
+          </li>)}</ul>
+        </div>}
         {row.acknowledged_at && <p>Konfirmasi {stamp(row.acknowledged_at)} WIB</p>}
         {row.rule_version === 'CLINICAL-VAS-V2' && <>
           {row.deadline_at && <Deadline deadline={row.deadline_at} active={!row.contacted_at} breached={row.sla_breached} />}

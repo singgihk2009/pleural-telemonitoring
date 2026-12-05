@@ -52,6 +52,9 @@ class SyntheticMonitoringController extends Controller
             ->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id') : collect();
         $deliveries = $v2 ? DB::table('synthetic_whatsapp_outbox')->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->get(['case_id', 'recipient_id', 'status', 'attempts'])->groupBy('case_id') : collect();
+        $emails = $v2 ? DB::table('synthetic_notification_deliveries')->where('channel', 'email')
+            ->whereIn('case_id', $page->getCollection()->pluck('id'))
+            ->get(['case_id', 'id', 'mode', 'status', 'attempts', 'failure_code'])->groupBy('case_id') : collect();
         $contacts = $v2 ? DB::table('synthetic_v2_contacts')->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->pluck('contacted_at', 'case_id') : collect();
         $schedules = $v2 ? DB::table('synthetic_v2_repeat_schedules')->whereIn('case_id', $page->getCollection()->pluck('id'))
@@ -72,6 +75,10 @@ class SyntheticMonitoringController extends Controller
                 ...($v2 && $row->rule_version === ClinicalRuleV2::VERSION ? [
                     'mock_deliveries' => $deliveries->get($row->id, collect())->map(fn ($delivery) => [
                         'staff_id' => $delivery->recipient_id, 'status' => $delivery->status, 'attempts' => $delivery->attempts,
+                    ])->all(),
+                    'email_deliveries' => $emails->get($row->id, collect())->map(fn ($delivery) => [
+                        'id' => $delivery->id, 'mode' => $delivery->mode, 'status' => $delivery->status,
+                        'attempts' => $delivery->attempts, 'failure_code' => $delivery->failure_code,
                     ])->all(),
                     'study_day' => $days->get($row->entry_id),
                     'evaluated_at' => $this->stamp($row->created_at),
