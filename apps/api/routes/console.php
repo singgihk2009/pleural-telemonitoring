@@ -10,6 +10,8 @@ use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\MockWhatsAppProvider;
 use App\Monitoring\SyntheticWhatsAppOutbox;
+use App\Notifications\NotificationChannels;
+use App\Notifications\SyntheticAlertNotifications;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -109,6 +111,16 @@ Artisan::command('telenapas:drain-synthetic-whatsapp', function () {
 
         return 1;
     }
+    if (NotificationChannels::whatsappGeneration() === null) {
+        $this->info('Outbound WhatsApp is suspended.');
+
+        return 0;
+    }
     $count = app(SyntheticWhatsAppOutbox::class)->drain(app(MockWhatsAppProvider::class));
     $this->info("Processed {$count} synthetic outbox entries.");
 })->purpose('Run one pass of the synthetic WhatsApp mock outbox');
+
+Artisan::command('telenapas:drain-synthetic-notifications', function (SyntheticAlertNotifications $notifications) {
+    $count = $notifications->drainEmail();
+    $this->info("Processed {$count} synthetic email deliveries.");
+})->purpose('Process the Synthetic UAT outbox with the in-memory email transport');

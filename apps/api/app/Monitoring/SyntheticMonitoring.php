@@ -7,6 +7,7 @@ use App\Models\DailyEntry;
 use App\Models\Participant;
 use App\Models\ResearchSetting;
 use App\Models\SymptomOption;
+use App\Notifications\SyntheticAlertNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -52,7 +53,7 @@ final class SyntheticMonitoring
                 'rule_version' => ClinicalRuleV2::VERSION,
                 'deadline_at' => $level === 'MERAH' ? $created->addMinutes(30)->toDateTimeString() : null,
             ], $level, ['ABSOLUTE_VAS'], $created);
-            app(SyntheticWhatsAppOutbox::class)->stage($case, $participant, $level);
+            app(SyntheticAlertNotifications::class)->stage($case, $participant, $level);
 
             return;
         }

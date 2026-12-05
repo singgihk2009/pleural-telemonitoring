@@ -3,9 +3,10 @@
 namespace App\Monitoring;
 
 use App\Auth\ParticipantAccess;
-use App\Auth\ResearchRoleCode;
 use App\Models\Participant;
 use App\Models\StaffUser;
+use App\Notifications\AlertStaff;
+use App\Notifications\NotificationChannels;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -16,13 +17,14 @@ final class SyntheticWhatsAppOutbox
 {
     public function stage(string $case, Participant $participant, string $level): void
     {
-        if (! ClinicalRuleV2::enabled() || ! SyntheticMonitoring::isSynthetic($participant) || $level === 'HIJAU') {
+        $generation = NotificationChannels::whatsappGeneration();
+        if ($generation === null || ! ClinicalRuleV2::enabled() || ! SyntheticMonitoring::isSynthetic($participant) || $level === 'HIJAU') {
             return;
         }
         foreach ($this->recipients($participant, $level) as $key => $recipient) {
             DB::table('synthetic_whatsapp_outbox')->insert([
                 'id' => (string) Str::uuid(), 'case_id' => $case, 'recipient_id' => $recipient['staff_id'],
-                'destination_key' => $key, 'template' => $level === 'MERAH' ? 'telenapas_alert_red' : 'telenapas_alert_yellow',
+                'destination_key' => $key, 'dispatch_generation' => $generation, 'template' => $level === 'MERAH' ? 'telenapas_alert_red' : 'telenapas_alert_yellow',
                 'created_at' => CarbonImmutable::now('UTC'), 'updated_at' => CarbonImmutable::now('UTC'),
             ]);
         }
@@ -30,19 +32,20 @@ final class SyntheticWhatsAppOutbox
 
     public function drain(MockWhatsAppProvider $provider): int
     {
-        if (! ClinicalRuleV2::enabled()) {
+        $generation = NotificationChannels::whatsappGeneration();
+        if ($generation === null || ! ClinicalRuleV2::enabled()) {
             return 0;
         }
         $now = CarbonImmutable::now('UTC');
-        $items = DB::table('synthetic_whatsapp_outbox')->where('attempts', '<', 5)
+        $items = DB::table('synthetic_whatsapp_outbox')->where('dispatch_generation', $generation)->where('attempts', '<', 5)
             ->where(fn ($q) => $q->where('status', 'PENDING')->orWhere(fn ($failed) => $failed
                 ->where('status', 'FAILED')->whereNotNull('next_attempt_at')->where('next_attempt_at', '<=', $now)))
             ->orderBy('created_at')->limit(100)->pluck('id');
         foreach ($items as $id) {
-            DB::transaction(function () use ($provider, $now, $id) {
+            DB::transaction(function () use ($provider, $now, $id, $generation) {
                 $q = DB::table('synthetic_whatsapp_outbox')->where('id', $id);
                 $row = $q->lockForUpdate()->first();
-                if ($row->attempts >= 5 || ($row->status !== 'PENDING' && ($row->status !== 'FAILED'
+                if (! $row || NotificationChannels::whatsappGeneration() !== $generation || $row->dispatch_generation !== $generation || $row->attempts >= 5 || ($row->status !== 'PENDING' && ($row->status !== 'FAILED'
                     || $row->next_attempt_at === null || $row->next_attempt_at > $now->toDateTimeString()))) {
                     return;
                 }
@@ -68,14 +71,6 @@ final class SyntheticWhatsAppOutbox
         return $items->count();
     }
 
-    public static function eligibleStaff(StaffUser $staff): bool
-    {
-        return $staff->status === 'AKTIF'
-            && ! $staff->hasRole(ResearchRoleCode::Assessor) && ! $staff->hasRole(ResearchRoleCode::Administrator)
-            && ! $staff->hasRole(ResearchRoleCode::Patient)
-            && ($staff->hasRole(ResearchRoleCode::Researcher) || $staff->hasRole(ResearchRoleCode::Nurse) || $staff->hasRole(ResearchRoleCode::BackupNurse));
-    }
-
     private function recipients(Participant $participant, string $level): array
     {
         if (! SyntheticMonitoring::isSynthetic($participant)) {
@@ -99,7 +94,7 @@ final class SyntheticWhatsAppOutbox
                 continue;
             }
             $actor = StaffUser::find($candidate['staff_id']);
-            if (! $actor || ! self::eligibleStaff($actor)
+            if (! $actor || ! AlertStaff::eligible($actor)
                 || ! $access->monitoringVisible($actor, Participant::query()->whereKey($participant->id), true)->exists()) {
                 continue;
             }

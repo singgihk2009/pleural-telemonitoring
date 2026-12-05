@@ -76,6 +76,10 @@ class SyntheticCommunicationTest extends TestCase
             $this->travel(5)->seconds();
             $this->callApi($patient, 'POST', $read)->assertOk()->assertJsonPath('data.read_at', $firstRead);
             $this->assertDatabaseCount('synthetic_inbox', 2);
+            config(['telenapas_notifications.in_app' => false]);
+            $this->callApi($patient, 'POST', $api.'/inbox')->assertOk()
+                ->assertJsonCount(2, 'data')->assertJsonPath('schedule', []);
+            $this->assertDatabaseCount('synthetic_inbox', 2);
 
             $body = ['submission_id' => (string) Str::uuid(), 'kind' => 'IGD', 'date_wib' => '2026-12-01',
                 'place' => 'Fasilitas sintetis', 'reason' => 'Skenario uji'];
