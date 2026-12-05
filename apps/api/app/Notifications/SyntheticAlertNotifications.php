@@ -7,13 +7,16 @@ use App\Models\Participant;
 use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\SyntheticMonitoring;
-use App\Monitoring\SyntheticWhatsAppOutbox;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
-use Throwable;
+use Illuminate\Support\Str;
 
 final class SyntheticAlertNotifications
 {
+    private const MAX_ATTEMPTS = 5;
+
+    public function __construct(private readonly SyntheticEmailTransport $transport) {}
+
     public function stage(string $case, Participant $participant, string $level): void
     {
         if (! ClinicalRuleV2::enabled() || ! SyntheticMonitoring::isSynthetic($participant)
@@ -21,75 +24,181 @@ final class SyntheticAlertNotifications
             return;
         }
         $now = now()->utc();
-        if (! DB::table('synthetic_notification_events')->insertOrIgnore(['case_id' => $case, 'created_at' => $now])) {
+        $mode = $this->transport->mode();
+        if (! DB::table('synthetic_notification_events')->insertOrIgnore(['case_id' => $case, 'created_at' => $now])
+            || ! NotificationChannels::enabled('email') || $mode === null) {
             return;
         }
-        if (NotificationChannels::enabled('email')) {
-            $staff = StaffUser::whereIn('id', $this->staffIds())->get();
-            foreach ($staff as $recipient) {
-                if ($this->eligible($recipient, $participant)) {
-                    DB::table('synthetic_notification_deliveries')->insert([
-                        'case_id' => $case, 'staff_id' => $recipient->id, 'channel' => 'email',
-                        'status' => 'PENDING', 'created_at' => $now, 'updated_at' => $now,
-                    ]);
-                }
+        foreach (StaffUser::whereIn('id', array_keys($this->addresses($mode)))->with('roles')->get() as $recipient) {
+            if ($this->eligible($recipient, $participant, $mode)) {
+                DB::table('synthetic_notification_deliveries')->insert([
+                    'case_id' => $case, 'staff_id' => $recipient->id, 'channel' => 'email', 'mode' => $mode,
+                    'recipient_hash' => $this->digest($recipient->email), 'status' => 'PENDING',
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
             }
         }
-        app(SyntheticWhatsAppOutbox::class)->stage($case, $participant, $level);
     }
 
     public function drainEmail(): int
     {
-        if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email')) {
+        if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email') || ($mode = $this->transport->mode()) === null) {
             return 0;
         }
-        $pending = DB::table('synthetic_notification_deliveries')->where('channel', 'email')->where('status', 'PENDING');
+        $this->recoverClaims();
+        $ready = fn () => $this->deliveries()->where('mode', $mode)->where('status', 'PENDING')
+            ->where('attempts', '<', self::MAX_ATTEMPTS)
+            ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()->utc()));
         $count = 0;
-        foreach ((clone $pending)->orderBy('id')->limit(100)->get() as $delivery) {
-            // Commit the claim before dispatch. An uncertain attempt is never replayed automatically.
-            if (! (clone $pending)->where('id', $delivery->id)->update(['status' => 'PROCESSING', 'updated_at' => now()->utc()])) {
+        foreach ($ready()->orderBy('id')->limit(100)->pluck('id') as $id) {
+            $token = (string) Str::uuid();
+            $now = now()->utc();
+            if (! $ready()->where('id', $id)->update([
+                'status' => 'PROCESSING', 'claim_token' => $token, 'claimed_at' => $now,
+                'attempts' => DB::raw('attempts + 1'), 'next_attempt_at' => null, 'updated_at' => $now,
+            ])) {
+                continue;
+            }
+            $delivery = $this->deliveries()->where('id', $id)->where('claim_token', $token)->first();
+            if (! $delivery) {
                 continue;
             }
             $case = DB::table('synthetic_monitoring_cases')->where('id', $delivery->case_id)->first();
-            $participant = Participant::find($case->participant_id);
-            $recipient = StaffUser::find($delivery->staff_id);
-            $status = 'CANCELLED';
-            if ($participant && $recipient && $this->eligible($recipient, $participant)) {
-                try {
-                    // Explicit in-memory transport. No SMTP or default mailer in this release.
-                    Mail::mailer('array')->to($recipient->email)->send(new SyntheticAlertEmail);
-                    $status = 'SIMULATED';
-                } catch (Throwable) {
-                    $status = 'FAILED';
-                }
-            }
-            DB::transaction(function () use ($delivery, $status) {
-                DB::table('synthetic_notification_deliveries')->where('id', $delivery->id)
-                    ->update(['status' => $status, 'updated_at' => now()->utc()]);
-                DB::table('audit_log')->insert([
-                    'aksi' => 'synthetic_notification.email_processed', 'entity_type' => 'notification_delivery',
-                    'entity_id' => (string) $delivery->id, 'terjadi_pada' => now()->utc(),
-                    'metadata_redacted' => json_encode(['outcome_code' => $status], JSON_THROW_ON_ERROR),
-                ]);
-            });
+            $participant = $case ? Participant::find($case->participant_id) : null;
+            $staff = StaffUser::find($delivery->staff_id);
+            $authorized = $participant && $staff && $this->eligible($staff, $participant, $mode)
+                && (($mode === 'array' && $delivery->recipient_hash === null) || $delivery->recipient_hash === $this->digest($staff->email));
+            $outcome = $authorized ? $this->transport->deliver($mode, $staff->email, $this->messageId($delivery)) : 'RECIPIENT_UNAVAILABLE';
+            $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
+                && $delivery->attempts < self::MAX_ATTEMPTS;
+            $status = match ($outcome) {
+                'ACCEPTED', 'SIMULATED', 'UNCERTAIN' => $outcome,
+                'RECIPIENT_UNAVAILABLE' => 'CANCELLED',
+                default => $retry ? 'PENDING' : 'FAILED',
+            };
+            $this->transition($this->deliveries()->where('id', $id)->where('status', 'PROCESSING')->where('claim_token', $token), $id, [
+                'status' => $status, 'claim_token' => null, 'claimed_at' => null,
+                'failure_code' => in_array($status, ['ACCEPTED', 'SIMULATED'], true) ? null : $outcome,
+                'next_attempt_at' => $retry ? now()->utc()->addSeconds(30 * 2 ** ($delivery->attempts - 1)) : null,
+            ], 'synthetic_notification.email_processed', $outcome);
             $count++;
         }
 
         return $count;
     }
 
-    private function staffIds(): array
+    public function retry(int $id, bool $acceptDuplicate): bool
     {
-        return array_filter((array) config('telenapas_notifications.synthetic_email_staff_ids'), fn ($id) => is_int($id) && $id > 0);
+        if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email') || ($mode = $this->transport->mode()) === null) {
+            return false;
+        }
+        $query = $this->deliveries()->where('mode', $mode)->where('id', $id)
+            ->whereIn('status', $acceptDuplicate ? ['FAILED', 'UNCERTAIN'] : ['FAILED']);
+
+        return $this->transition($query, $id, [
+            'status' => 'PENDING', 'attempts' => 0, 'failure_code' => null, 'next_attempt_at' => null,
+        ], 'synthetic_notification.email_retry_requested', $acceptDuplicate ? 'DUPLICATE_RISK_ACKNOWLEDGED' : 'RETRY_REQUESTED');
     }
 
-    private function eligible(StaffUser $staff, Participant $participant): bool
+    public function inspect(int $id): ?object
     {
-        return SyntheticMonitoring::isSynthetic($participant)
-            && in_array((int) $staff->id, $this->staffIds(), true)
-            && str_ends_with(strtolower($staff->email), '@example.invalid')
-            && filter_var($staff->email, FILTER_VALIDATE_EMAIL) !== false
-            && AlertStaff::eligible($staff)
+        if (! ClinicalRuleV2::enabled()) {
+            return null;
+        }
+
+        return $this->deliveries()->where('id', $id)
+            ->first(['id', 'case_id', 'mode', 'status', 'attempts', 'failure_code', 'next_attempt_at', 'updated_at']);
+    }
+
+    public function smoke(int $staffId, bool $confirmed): string
+    {
+        if (! $confirmed || ! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email')
+            || $this->transport->mode() !== 'smtp' || ! $this->transport->smtpReady()
+            || config('telenapas_notifications.smtp_smoke_enabled') !== true) {
+            return 'NOT_AUTHORIZED';
+        }
+        $staff = StaffUser::find($staffId);
+        if (! $staff || ! AlertStaff::eligible($staff) || ! $this->matchesAddress($staff, 'smtp')) {
+            return 'NOT_AUTHORIZED';
+        }
+        $outcome = $this->transport->deliver('smtp', $staff->email, Str::uuid().'@notifications.invalid', true);
+        $this->audit(null, 'synthetic_notification.smtp_smoke', $outcome);
+
+        return $outcome;
+    }
+
+    private function recoverClaims(): void
+    {
+        $expired = fn () => $this->deliveries()->where('status', 'PROCESSING')
+            ->where(fn ($q) => $q->where('claimed_at', '<=', now()->utc()->subMinutes(2))
+                ->orWhere(fn ($legacy) => $legacy->whereNull('claimed_at')->where('updated_at', '<=', now()->utc()->subMinutes(2))));
+        foreach ($expired()->orderBy('id')->limit(100)->pluck('id') as $id) {
+            $this->transition($expired()->where('id', $id), $id, [
+                'status' => 'UNCERTAIN', 'failure_code' => 'LEASE_EXPIRED', 'claim_token' => null, 'claimed_at' => null,
+            ], 'synthetic_notification.email_claim_expired', 'LEASE_EXPIRED');
+        }
+    }
+
+    private function deliveries(): Builder
+    {
+        return DB::table('synthetic_notification_deliveries')->where('channel', 'email');
+    }
+
+    private function transition(Builder $query, int $id, array $changes, string $action, string $outcome): bool
+    {
+        return DB::transaction(function () use ($query, $id, $changes, $action, $outcome) {
+            if (! $query->update($changes + ['updated_at' => now()->utc()])) {
+                return false;
+            }
+            $this->audit($id, $action, $outcome);
+
+            return true;
+        });
+    }
+
+    private function audit(?int $id, string $action, string $outcome): void
+    {
+        DB::table('audit_log')->insert([
+            'aksi' => $action, 'entity_type' => 'notification_delivery', 'entity_id' => $id === null ? null : (string) $id,
+            'terjadi_pada' => now()->utc(), 'metadata_redacted' => json_encode(['outcome_code' => $outcome], JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    private function addresses(string $mode): array
+    {
+        if ($mode === 'smtp') {
+            return array_filter((array) config('telenapas_notifications.smtp_verified_staff'), fn ($email, $id) => is_int($id) && $id > 0 && is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false
+                && ! str_ends_with(strtolower($email), '.invalid'), ARRAY_FILTER_USE_BOTH);
+        }
+
+        $ids = array_filter((array) config('telenapas_notifications.synthetic_email_staff_ids'), fn ($id) => is_int($id) && $id > 0);
+
+        return array_fill_keys($ids, true);
+    }
+
+    private function matchesAddress(StaffUser $staff, string $mode): bool
+    {
+        $allowed = $this->addresses($mode)[$staff->id] ?? null;
+
+        return filter_var($staff->email, FILTER_VALIDATE_EMAIL) !== false
+            && ($mode === 'array'
+                ? $allowed === true && str_ends_with(strtolower($staff->email), '@example.invalid')
+                : is_string($allowed) && strtolower($allowed) === strtolower($staff->email));
+    }
+
+    private function eligible(StaffUser $staff, Participant $participant, string $mode): bool
+    {
+        return SyntheticMonitoring::isSynthetic($participant) && AlertStaff::eligible($staff) && $this->matchesAddress($staff, $mode)
             && app(ParticipantAccess::class)->monitoringVisible($staff, Participant::query()->whereKey($participant->id), true)->exists();
+    }
+
+    private function digest(string $address): string
+    {
+        return hash_hmac('sha256', strtolower($address), (string) config('app.key'));
+    }
+
+    private function messageId(object $delivery): string
+    {
+        return hash('sha256', implode(':', [$delivery->case_id, $delivery->staff_id, $delivery->channel])).'@notifications.invalid';
     }
 }

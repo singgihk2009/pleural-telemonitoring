@@ -37,6 +37,16 @@ return [
 
     'mailers' => [
 
+        'telenapas_gmail' => [
+            'transport' => 'smtp',
+            'scheme' => 'smtps',
+            'host' => 'smtp.gmail.com',
+            'port' => 465,
+            'username' => env('TELENAPAS_GMAIL_USERNAME'),
+            'password' => env('TELENAPAS_GMAIL_APP_PASSWORD'),
+            'timeout' => 10,
+        ],
+
         'smtp' => [
             'transport' => 'smtp',
             'scheme' => env('MAIL_SCHEME'),

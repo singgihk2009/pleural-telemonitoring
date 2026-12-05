@@ -12,6 +12,7 @@ use App\Monitoring\MockWhatsAppProvider;
 use App\Monitoring\SyntheticWhatsAppOutbox;
 use App\Notifications\NotificationChannels;
 use App\Notifications\SyntheticAlertNotifications;
+use App\Notifications\SyntheticEmailTransport;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -123,4 +124,34 @@ Artisan::command('telenapas:drain-synthetic-whatsapp', function () {
 Artisan::command('telenapas:drain-synthetic-notifications', function (SyntheticAlertNotifications $notifications) {
     $count = $notifications->drainEmail();
     $this->info("Processed {$count} synthetic email deliveries.");
-})->purpose('Process the Synthetic UAT outbox with the in-memory email transport');
+})->purpose('Process the configured Synthetic UAT email outbox');
+
+Artisan::command('telenapas:email-config-check', function (SyntheticEmailTransport $transport) {
+    $ready = ClinicalRuleV2::enabled() && NotificationChannels::enabled('email')
+        && $transport->mode() === 'smtp' && $transport->smtpReady();
+    $this->line($ready ? 'Gmail SMTP configuration is ready for an authorized smoke test.' : 'Gmail SMTP configuration is incomplete or disabled.');
+
+    return $ready ? 0 : 1;
+})->purpose('Validate configuration without network access or printing secrets');
+
+Artisan::command('telenapas:email-smoke {staff} {--confirm}', function (SyntheticAlertNotifications $notifications) {
+    $staff = filter_var($this->argument('staff'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $outcome = $staff === false ? 'NOT_AUTHORIZED' : $notifications->smoke($staff, (bool) $this->option('confirm'));
+    $this->line($outcome);
+
+    return $outcome === 'ACCEPTED' ? 0 : 1;
+})->purpose('Send a test email only to a configured verified Synthetic UAT staff member');
+
+Artisan::command('telenapas:email-inspect {delivery}', function (SyntheticAlertNotifications $notifications) {
+    $record = $notifications->inspect((int) $this->argument('delivery'));
+    $this->line($record ? json_encode($record, JSON_THROW_ON_ERROR) : 'Delivery not available.');
+
+    return $record ? 0 : 1;
+})->purpose('Inspect redacted email delivery status as a trusted console operator');
+
+Artisan::command('telenapas:email-retry {delivery} {--accept-duplicate-risk}', function (SyntheticAlertNotifications $notifications) {
+    $queued = $notifications->retry((int) $this->argument('delivery'), (bool) $this->option('accept-duplicate-risk'));
+    $this->line($queued ? 'Email retry queued.' : 'Delivery cannot be retried.');
+
+    return $queued ? 0 : 1;
+})->purpose('Requeue a failed delivery or an explicitly reviewed uncertain delivery');
