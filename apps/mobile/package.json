@@ -41,11 +41,5 @@
     "build": "expo export --platform android --output-dir dist",
     "test": "jest --runInBand"
   },
-  "private": true,
-  "jest": {
-    "preset": "jest-expo",
-    "setupFilesAfterEnv": [
-      "<rootDir>/jest.setup.ts"
-    ]
-  }
+  "private": true
 }

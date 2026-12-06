@@ -21,13 +21,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const syntheticUat = variant === 'synthetic-uat';
   const app: ExpoConfig = {
     ...config,
-    ...(syntheticUat ? { version: '1.0.1' } : {}),
+    ...(syntheticUat ? { version: '1.0.2' } : {}),
     name: research ? 'TeleNapas Penelitian' : release ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
     slug: config.slug ?? 'pleural-telemonitoring',
     scheme: research ? 'telenapas-research' : release ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
     android: {
       ...config.android,
-      ...(syntheticUat ? { versionCode: 2 } : {}),
+      ...(syntheticUat ? { versionCode: 3 } : {}),
       package: `id.telenapas.patient.${packageSuffix}`,
       blockedPermissions: [
         ...(config.android?.blockedPermissions ?? []),
