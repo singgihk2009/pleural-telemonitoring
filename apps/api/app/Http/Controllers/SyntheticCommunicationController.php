@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
+use App\Auth\ResearchRoleCode;
 use App\Auth\SecurityAudit;
 use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
 use App\Models\PatientCredential;
+use App\Models\StaffUser;
 use App\Monitoring\SyntheticMonitoring;
+use App\Notifications\AlertStaff;
 use App\Notifications\NotificationChannels;
+use App\Notifications\StaffDestinations;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,16 +25,34 @@ class SyntheticCommunicationController extends Controller
 {
     public function contacts(Request $request): JsonResponse
     {
-        $this->patient($request);
+        $participant = $this->patient($request)->participant;
+        $now = now()->utc();
+        $rows = DB::table('participant_assignments as a')->join('staff_contact_numbers as n', 'n.staff_id', '=', 'a.pengguna_id')
+            ->where('a.responden_id', $participant->id)->where('a.mulai_pada', '<=', $now)
+            ->where(fn ($q) => $q->whereNull('a.berakhir_pada')->orWhere('a.berakhir_pada', '>', $now))
+            ->whereNull('n.deleted_at')->whereNotNull('n.verified_at')->where('n.is_active', true)
+            ->orderBy('a.jenis', 'desc')->orderBy('n.priority')->orderBy('a.id')->get(['a.*', 'n.phone_encrypted', 'n.destination_key', 'n.availability']);
         $data = [];
-        foreach (['nurse' => 'Perawat utama', 'researcher' => 'Peneliti'] as $role => $label) {
-            $phone = config("communication.{$role}_phone");
-            if (is_string($phone) && preg_match('/\A\+[1-9][0-9]{7,14}\z/', $phone)) {
-                $data[] = compact('role', 'label', 'phone');
+        foreach ($rows as $row) {
+            $staff = StaffUser::find($row->pengguna_id);
+            $primary = $row->jenis === 'PEMANTAU';
+            if (! $staff || ! AlertStaff::eligible($staff)
+                || ! $staff->hasRole($primary ? ResearchRoleCode::Nurse : ResearchRoleCode::BackupNurse)) {
+                continue;
             }
+            $phone = StaffDestinations::read($row->phone_encrypted, $row->destination_key);
+            if ($phone === null || ! preg_match('/\A\+[1-9][0-9]{7,14}\z/', $phone)) {
+                continue;
+            }
+            $data[] = [
+                'id' => $row->id, 'role' => $primary ? 'nurse' : 'backup',
+                'label' => ($primary ? 'Perawat utama' : 'Perawat cadangan').' · '.$staff->nama,
+                'phone' => $phone,
+                'availability' => $row->availability,
+            ];
         }
 
-        return response()->json(['synthetic_uat' => true, 'data' => $data]);
+        return response()->json(['synthetic_uat' => true, 'data' => $data])->header('Cache-Control', 'no-store, private');
     }
 
     public function inbox(Request $request, SyntheticCommunication $communication, DailyInstrument $instruments): JsonResponse

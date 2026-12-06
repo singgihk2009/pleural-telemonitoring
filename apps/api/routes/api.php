@@ -15,6 +15,7 @@ use App\Http\Controllers\ResearchPilotExportController;
 use App\Http\Controllers\SyntheticCommunicationController;
 use App\Http\Controllers\SyntheticMonitoringController;
 use App\Http\Controllers\SyntheticResearchController;
+use App\Http\Controllers\SyntheticStaffDirectoryController;
 use App\Http\Controllers\SyntheticWhatsAppRecipientController;
 use App\Http\Controllers\SyntheticWhatsAppWebhookController;
 use Illuminate\Database\QueryException;
@@ -59,6 +60,15 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         Route::get('/participants/{participant}/assessments', [AssessmentController::class, 'researcherHistory']);
     });
     Route::middleware('throttle:assessment')->group(function () {
+        Route::get('/research/synthetic-staff/evidence', [SyntheticStaffDirectoryController::class, 'evidence']);
+        Route::get('/research/synthetic-staff', [SyntheticStaffDirectoryController::class, 'index']);
+        Route::patch('/research/synthetic-staff/{kind}/{staff}', [SyntheticStaffDirectoryController::class, 'save'])->whereIn('kind', ['email', 'contact'])->whereNumber('staff');
+        Route::delete('/research/synthetic-staff/{kind}/{staff}', [SyntheticStaffDirectoryController::class, 'archive'])->whereIn('kind', ['email', 'contact'])->whereNumber('staff');
+        Route::post('/research/synthetic-staff/email/{staff}/challenge', [SyntheticStaffDirectoryController::class, 'challenge'])->whereNumber('staff');
+        Route::post('/research/synthetic-staff/email/{staff}/verify', [SyntheticStaffDirectoryController::class, 'verify'])->whereNumber('staff');
+        Route::get('/research/synthetic-assignments/{participant}', [SyntheticStaffDirectoryController::class, 'assignments'])->whereUuid('participant');
+        Route::post('/research/synthetic-assignments/{participant}', [SyntheticStaffDirectoryController::class, 'assign'])->whereUuid('participant');
+        Route::post('/research/synthetic-assignments/{participant}/{assignment}/end', [SyntheticStaffDirectoryController::class, 'end'])->whereUuid('participant')->whereNumber('assignment');
         Route::get('/patient/synthetic-communication/contacts', [SyntheticCommunicationController::class, 'contacts']);
         Route::post('/patient/synthetic-communication/inbox', [SyntheticCommunicationController::class, 'inbox']);
         Route::post('/patient/synthetic-communication/inbox/{id}/read', [SyntheticCommunicationController::class, 'read'])->where('id', '[a-f0-9]{64}');

@@ -30,14 +30,14 @@ final class SyntheticEmailTransport
     }
 
     /** Return only controlled outcomes. Provider exception text may contain secrets. */
-    public function deliver(string $mode, string $address, string $messageId, ?string $level = null): string
+    public function deliver(string $mode, string $address, string $messageId, ?string $level = null, ?string $verificationCode = null): string
     {
         if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email') || $mode !== $this->mode()
             || ($mode === 'smtp' && ! $this->smtpReady())) {
             return 'CONFIGURATION';
         }
         try {
-            $message = new SyntheticAlertEmail($messageId, $level);
+            $message = new SyntheticAlertEmail($messageId, $level, $verificationCode);
             if ($mode === 'smtp') {
                 $message->from(config('mail.mailers.telenapas_gmail.username'), 'TeleNapas');
             }

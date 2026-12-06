@@ -7,7 +7,7 @@ use Symfony\Component\Mime\Email;
 
 final class SyntheticAlertEmail extends Mailable
 {
-    public function __construct(private readonly string $messageId, private readonly ?string $level = null) {}
+    public function __construct(private readonly string $messageId, private readonly ?string $level = null, private readonly ?string $verificationCode = null) {}
 
     public function build(): self
     {
@@ -25,6 +25,11 @@ final class SyntheticAlertEmail extends Mailable
                 'Ini adalah uji pengiriman TeleNapas yang diminta operator.',
             ],
         };
+
+        if ($this->verificationCode !== null) {
+            $subject = 'TeleNapas — Verifikasi alamat uji';
+            $content = 'Kode verifikasi TeleNapas Anda: '.e($this->verificationCode).'. Berlaku 10 menit.';
+        }
 
         return $this->subject($subject)->html($content)
             ->withSymfonyMessage(function (Email $email) {

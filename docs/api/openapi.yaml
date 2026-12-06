@@ -1192,6 +1192,235 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '409':
           description: Topic code, state or expected version conflicts.
+  /api/v1/research/synthetic-staff:
+    get:
+      operationId: listSyntheticStaff
+      summary: List eligible staff and protected directory destinations
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+  /api/v1/research/synthetic-staff/evidence:
+    get:
+      operationId: readSyntheticDirectoryEvidence
+      summary: Read aggregate email delivery status and redacted directory audit evidence
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+  /api/v1/research/synthetic-staff/{kind}/{staff}:
+    parameters:
+    - name: staff
+      in: path
+      required: true
+      schema: {type: integer}
+    - name: kind
+      in: path
+      required: true
+      schema: {enum: [email, contact]}
+    patch:
+      operationId: saveSyntheticStaffDestination
+      summary: Save email or telephone destination
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination, active]
+              properties:
+                destination: {type: string, description: Email address or E.164 number}
+                active: {type: boolean}
+                verify: {type: boolean, description: Contact only}
+                priority: {type: integer, minimum: 0, maximum: 999, description: Required for contacts}
+                availability: {type: [string, "null"], maxLength: 120}
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
+    delete:
+      operationId: archiveSyntheticStaffDestination
+      summary: Archive a destination
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
+  /api/v1/research/synthetic-staff/email/{staff}/challenge:
+    parameters:
+    - name: staff
+      in: path
+      required: true
+      schema: {type: integer}
+    post:
+      operationId: challengeSyntheticStaffEmail
+      summary: Send a verification code to an operator-allowlisted test inbox
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
+        '503':
+          description: SMTP acceptance could not be confirmed.
+  /api/v1/research/synthetic-staff/email/{staff}/verify:
+    parameters:
+    - name: staff
+      in: path
+      required: true
+      schema: {type: integer}
+    post:
+      operationId: verifySyntheticStaffEmail
+      summary: Verify possession of the saved address
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
+  /api/v1/research/synthetic-assignments/{participant}:
+    parameters:
+    - name: participant
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: listSyntheticAssignments
+      summary: Read assignment history
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+    post:
+      operationId: createSyntheticAssignment
+      summary: Create a non-overlapping assignment
+      security: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staff_id, kind, starts_at]
+              properties:
+                staff_id: {type: integer}
+                kind: {enum: [PEMANTAU, CADANGAN]}
+                starts_at: {type: string, format: date-time}
+                ends_at: {type: [string, "null"], format: date-time}
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
+  /api/v1/research/synthetic-assignments/{participant}/{assignment}/end:
+    parameters:
+    - name: participant
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    - name: assignment
+      in: path
+      required: true
+      schema: {type: integer}
+    post:
+      operationId: endSyntheticAssignment
+      summary: End an existing assignment without deleting the record
+      security: *id001
+      responses:
+        '200':
+          description: Isolated Synthetic UAT result. Responses are private and non-cacheable.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Principal or destination is unauthorized.
+        '404':
+          description: Resource unavailable or environment is outside isolated Synthetic UAT.
+        '409':
+          description: Conflicting state or delivery mode unavailable.
+        '422':
+          description: Input, role assignment, or verification code is invalid.
+        '429':
+          description: Retry after the applicable rate limit window.
   /api/v1/patient/synthetic-communication/contacts:
     get:
       operationId: syntheticContactDirectory
@@ -1199,7 +1428,7 @@ paths:
       security: *id001
       responses:
         '200':
-          description: Non-cacheable list of configured nurse and researcher contacts.
+          description: Non-cacheable list of verified contacts for the patient’s active primary and backup assignments.
           content:
             application/json:
               schema:
@@ -1211,9 +1440,11 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [role, label, phone]
+                      required: [id, role, label, phone, availability]
                       properties:
-                        role: {type: string, enum: [nurse, researcher]}
+                        id: {type: integer}
+                        role: {type: string, enum: [nurse, backup]}
+                        availability: {type: [string, "null"]}
                         label: {type: string}
                         phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
         '404':
@@ -3407,7 +3638,9 @@ components:
               description: Present only in isolated Synthetic UAT.
             can_manage_enrollment:
               type: boolean
+            staff_directory_only:
               const: true
+              description: Isolated technical access without enrollment permission.
     AssessmentAnswerInput:
       type: object
       additionalProperties: false

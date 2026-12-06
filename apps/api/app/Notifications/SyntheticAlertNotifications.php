@@ -9,6 +9,7 @@ use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\SyntheticMonitoring;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 final class SyntheticAlertNotifications
@@ -34,19 +35,25 @@ final class SyntheticAlertNotifications
             $status = $mode === null ? 'INVALID_MODE' : 'READY';
             if ($mode !== null) {
                 $addresses = $this->addresses($mode);
-                $configured = (array) config($mode === 'smtp'
-                    ? 'telenapas_notifications.smtp_verified_staff' : 'telenapas_notifications.synthetic_email_staff_ids');
-                $counts['invalid'] = max(0, count($configured) - count($addresses));
+                $configured = (array) config('telenapas_notifications.synthetic_email_staff_ids');
+                $counts['invalid'] = $mode === 'smtp'
+                    ? DB::table('staff_notification_emails')->whereNull('deleted_at')->whereNull('verified_at')->count()
+                    : max(0, count($configured) - count($addresses));
                 $counts['unavailable'] = count($addresses);
                 foreach (StaffUser::whereIn('id', array_keys($addresses))->get() as $recipient) {
                     if (! $this->eligible($recipient, $participant, $mode)) {
+                        continue;
+                    }
+                    $destination = $mode === 'smtp' ? StaffDestinations::verifiedEmail($recipient->id) : null;
+                    if ($mode === 'smtp' && ! $destination) {
                         continue;
                     }
                     $counts['eligible']++;
                     $counts['unavailable']--;
                     DB::table('synthetic_notification_deliveries')->insert([
                         'case_id' => $case, 'staff_id' => $recipient->id, 'channel' => 'email', 'mode' => $mode,
-                        'recipient_hash' => $this->digest($recipient->email), 'status' => 'PENDING',
+                        'notification_email_id' => $destination?->id,
+                        'recipient_hash' => $destination?->destination_key ?? $this->digest($recipient->email), 'status' => 'PENDING',
                         'created_at' => $now, 'updated_at' => $now,
                     ]);
                 }
@@ -91,10 +98,14 @@ final class SyntheticAlertNotifications
             $case = DB::table('synthetic_monitoring_cases')->where('id', $delivery->case_id)->first();
             $participant = $case ? Participant::find($case->participant_id) : null;
             $staff = StaffUser::find($delivery->staff_id);
+            $destination = $mode === 'smtp' && $staff ? StaffDestinations::verifiedEmail($staff->id) : null;
+            $address = $mode === 'smtp' ? $destination?->address : $staff?->email;
             $authorized = $participant && $case->rule_version === ClinicalRuleV2::VERSION
                 && in_array($case->level, ['KUNING', 'MERAH'], true) && $staff && $this->eligible($staff, $participant, $mode)
-                && (($mode === 'array' && $delivery->recipient_hash === null) || $delivery->recipient_hash === $this->digest($staff->email));
-            $outcome = $authorized ? $this->transport->deliver($mode, $staff->email, $this->messageId($delivery), $case->level) : 'RECIPIENT_UNAVAILABLE';
+                && ($mode === 'smtp' ? $destination && $delivery->notification_email_id === $destination->id
+                    && hash_equals($destination->destination_key, (string) $delivery->recipient_hash)
+                    : $delivery->recipient_hash === null || $delivery->recipient_hash === $this->digest($staff->email));
+            $outcome = $authorized ? $this->transport->deliver($mode, $address, $this->messageId($delivery), $case->level) : 'RECIPIENT_UNAVAILABLE';
             $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONNECTION_FAILED', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
                 && $delivery->attempts < self::MAX_ATTEMPTS;
             $status = match ($outcome) {
@@ -147,7 +158,11 @@ final class SyntheticAlertNotifications
         if (! $staff || ! AlertStaff::eligible($staff) || ! $this->matchesAddress($staff, 'smtp')) {
             return 'NOT_AUTHORIZED';
         }
-        $outcome = $this->transport->deliver('smtp', $staff->email, Str::uuid().'@notifications.invalid');
+        $destination = StaffDestinations::verifiedEmail($staffId);
+        if (! $destination || ! RateLimiter::attempt('smtp-smoke:'.$staffId, 1, fn () => true, 300)) {
+            return 'NOT_AUTHORIZED';
+        }
+        $outcome = $this->transport->deliver('smtp', $destination->address, Str::uuid().'@notifications.invalid');
         $this->audit(null, 'synthetic_notification.smtp_smoke', $outcome);
 
         return $outcome;
@@ -196,8 +211,8 @@ final class SyntheticAlertNotifications
     private function addresses(string $mode): array
     {
         if ($mode === 'smtp') {
-            return array_filter((array) config('telenapas_notifications.smtp_verified_staff'), fn ($email, $id) => is_int($id) && $id > 0 && is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false
-                && ! str_ends_with(strtolower($email), '.invalid'), ARRAY_FILTER_USE_BOTH);
+            return DB::table('staff_notification_emails')->where('is_active', true)->whereNotNull('verified_at')
+                ->whereNotNull('verified_by')->whereNull('deleted_at')->pluck('id', 'staff_id')->all();
         }
 
         $ids = array_filter((array) config('telenapas_notifications.synthetic_email_staff_ids'), fn ($id) => is_int($id) && $id > 0);
@@ -207,12 +222,12 @@ final class SyntheticAlertNotifications
 
     private function matchesAddress(StaffUser $staff, string $mode): bool
     {
-        $allowed = $this->addresses($mode)[$staff->id] ?? null;
+        if ($mode === 'smtp') {
+            return StaffDestinations::verifiedEmail($staff->id) !== null;
+        }
 
-        return filter_var($staff->email, FILTER_VALIDATE_EMAIL) !== false
-            && ($mode === 'array'
-                ? $allowed === true && str_ends_with(strtolower($staff->email), '@example.invalid')
-                : is_string($allowed) && strtolower($allowed) === strtolower($staff->email));
+        return isset($this->addresses($mode)[$staff->id]) && filter_var($staff->email, FILTER_VALIDATE_EMAIL) !== false
+            && str_ends_with(strtolower($staff->email), '@example.invalid');
     }
 
     private function eligible(StaffUser $staff, Participant $participant, string $mode): bool
