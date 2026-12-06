@@ -1,3 +1,4 @@
+import { StaffDirectory } from './StaffDirectory'
 import { ResearchPilotDownloads } from './ResearchPilotDownloads'
 import { SyntheticResearch } from './SyntheticResearch'
 import { SyntheticIncidents } from './SyntheticIncidents'
@@ -40,12 +41,12 @@ function Login({ onSignedIn, notice }: { onSignedIn: (session: Session) => void;
         { email: email.trim(), password },
       )
       token = response.access_token
-      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean } }>(
+      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean; staff_directory_only?: boolean } }>(
         '/research/access',
         token,
       )
-      if (!access.data.can_manage_enrollment) throw new ApiError(403)
-      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled })
+      if (!access.data.can_manage_enrollment && !access.data.staff_directory_only) throw new ApiError(403)
+      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled, staffDirectoryOnly: access.data.staff_directory_only })
     } catch (failure) {
       if (token) await request('/auth/logout', token, 'POST').catch(() => undefined)
       setError(
@@ -162,6 +163,7 @@ function Workspace({
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [editor, setEditor] = useState<{ id: string | null } | null>(null)
+  const [staffDirectoryOpen, setStaffDirectoryOpen] = useState(false)
   const [incidentsOpen, setIncidentsOpen] = useState(false)
   const [monitoringOpen, setMonitoringOpen] = useState(false)
   const [researchOpen, setResearchOpen] = useState(false)
@@ -332,6 +334,7 @@ function Workspace({
                 onClick={() => setIncidentsOpen(open => !open)}>Laporan kejadian UAT</button>
               {incidentsOpen && <SyntheticIncidents key={session.token} session={session} onExpired={onExpired} />}
             </>}
+            {session.syntheticProfileEnabled && <details onToggle={event => setStaffDirectoryOpen(event.currentTarget.open)}><summary>Pengaturan Penelitian</summary>{staffDirectoryOpen && <StaffDirectory session={session} onExpired={onExpired}/>}</details>}
             <section className="page-heading">
               <div>
                 <span className="eyebrow">ENROLLMENT & BASELINE</span>
@@ -620,7 +623,10 @@ export default function App() {
     setNotice(message)
   }
   return session ? (
-    <Workspace session={session} onExpired={expired} onLogout={logout} />
+    session.staffDirectoryOnly ? <main className="form-section">
+      <button type="button" onClick={() => {void logout()}}>Keluar</button>
+      <StaffDirectory session={session} onExpired={expired}/>
+    </main> : <Workspace session={session} onExpired={expired} onLogout={logout} />
   ) : (
     <Login
       notice={notice}

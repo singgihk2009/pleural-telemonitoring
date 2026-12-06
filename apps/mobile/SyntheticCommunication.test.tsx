@@ -10,10 +10,10 @@ jest.mock('@react-native-community/datetimepicker', () => ({ DateTimePickerAndro
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args), canGoBack: () => false } }));
 
-function mount(api: Context['api'], children: React.ReactNode, profile: Context['profile'] = null) {
+function mount(api: Context['api'], children: React.ReactNode, profile: Context['profile'] = null, offline = false) {
   const context: Context = {
     session: { token: 'SYNTHETIC', expires: '2099-01-01T00:00:00Z' }, profile,
-    ready: true, busy: false, offline: false, message: '', acknowledged: true, api,
+    ready: true, busy: false, offline, message: '', acknowledged: true, api,
     login: jest.fn(), logout: jest.fn(), retry: jest.fn(), acknowledge: jest.fn(),
   };
   return render(<PatientContext.Provider value={context}>{children}</PatientContext.Provider>);
@@ -23,12 +23,33 @@ test('WhatsApp opens with no text and failure leaves the explicit dialer option'
   const phone = '+120255501' + '99';
   const open = jest.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('No app')).mockResolvedValueOnce(undefined);
   try {
-    await mount(jest.fn().mockResolvedValue({ synthetic_uat: true, data: [{ role: 'nurse', label: 'Perawat utama', phone }] }), <ContactDirectory />);
+    await mount(jest.fn().mockResolvedValue({ synthetic_uat: true, data: [{ id: 1, role: 'nurse', label: 'Perawat utama', phone }] }), <ContactDirectory />);
     await fireEvent.press(await screen.findByRole('button', { name: 'WhatsApp Perawat utama' }));
     await screen.findByText(/WhatsApp tidak dapat dibuka/);
     await fireEvent.press(screen.getByRole('button', { name: 'Telepon Perawat utama' }));
-    expect(open.mock.calls).toEqual([[`whatsapp://send?phone=${phone.slice(1)}`], [`tel:${phone}`]]);
+    expect(open.mock.calls).toEqual([[`https://wa.me/${phone.slice(1)}`], [`tel:${phone}`]]);
   } finally { open.mockRestore(); }
+});
+
+test('an expired assignment cannot open a previously visible contact', async () => {
+  const open = jest.spyOn(Linking, 'openURL');
+  try {
+    const api = jest.fn().mockResolvedValueOnce({ synthetic_uat: true, data: [
+      { id: 1, role: 'nurse', label: 'Perawat utama', phone: '+12025550199' },
+    ] }).mockResolvedValue({ synthetic_uat: true, data: [] });
+    await mount(api, <ContactDirectory />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'WhatsApp Perawat utama' }));
+    await screen.findByText('Belum ada kontak yang tersedia.');
+    expect(open).not.toHaveBeenCalled();
+  } finally { open.mockRestore(); }
+});
+
+test('offline contacts require a connection while the emergency action remains available', async () => {
+  const api = jest.fn();
+  await mount(api, <ContactDirectory />, null, true);
+  expect(api).not.toHaveBeenCalled();
+  expect(screen.getByText('Kontak terbaru memerlukan koneksi internet.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Darurat 119' })).toBeTruthy();
 });
 
 test('inbox marks a reminder read before navigating to the named screen', async () => {

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
+use App\Auth\ResearchRoleCode;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\ParticipantContact;
 use App\Models\PatientCredential;
+use App\Models\StaffUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -20,8 +22,14 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class EnrollmentController extends Controller
 {
-    public function access(): mixed
+    public function access(Request $request): mixed
     {
+        $actor = $request->user();
+        if (SyntheticUatPublication::isIsolated() && $actor instanceof StaffUser
+            && $actor->status === 'AKTIF' && $actor->hasRole(ResearchRoleCode::Administrator)
+            && ! $actor->hasRole(ResearchRoleCode::Assessor) && ! $actor->hasRole(ResearchRoleCode::Patient)) {
+            return response()->json(['data' => ['can_manage_enrollment' => false, 'staff_directory_only' => true]]);
+        }
         Gate::authorize('create', Participant::class);
 
         return response()->json(['data' => ['can_manage_enrollment' => true, ...(SyntheticUatPublication::isIsolated() ? ['synthetic_profile_enabled' => true] : [])]]);

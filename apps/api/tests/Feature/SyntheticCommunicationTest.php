@@ -6,6 +6,7 @@ use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Models\ResearchRole;
 use App\Models\StaffUser;
+use App\Notifications\StaffDestinations;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -39,14 +40,57 @@ class SyntheticCommunicationTest extends TestCase
             config(['communication.synthetic_enabled' => true, 'assessment.synthetic_uat' => true, 'assessment.synthetic_monitoring' => true,
                 'health_itues.collection_enabled' => true, 'communication.nurse_phone' => $fictional,
                 'communication.researcher_phone' => 'invalid']);
+            $this->callApi($researcher, 'GET', '/research/synthetic-staff')->assertNotFound();
             $this->callApi($patient, 'GET', $api.'/contacts')->assertNotFound();
             app()->instance('env', 'uat');
             $this->callApi($patient, 'GET', $api.'/contacts')->assertNotFound();
             // Actual PDO continues using the disposable test database.
             $db->setDatabaseName('telenapas_synthetic_uat_test');
             $this->callApi($researcher, 'GET', $api.'/contacts')->assertForbidden();
-            $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(1, 'data')
-                ->assertJsonPath('data.0.phone', $fictional)->assertHeader('Cache-Control', 'no-store, private');
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(0, 'data')->assertHeader('Cache-Control', 'no-store, private');
+
+            $nurse = StaffUser::factory()->create(['status' => 'AKTIF']);
+            $nurse->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_PEMANTAU']));
+            $registry = '/research/synthetic-staff';
+            $assignment = '/research/synthetic-assignments/'.$person->id;
+            $contact = $registry.'/contact/'.$nurse->id;
+            $number = ['destination' => $fictional, 'priority' => 10, 'active' => true, 'availability' => 'Jadwal uji'];
+            $this->callApi($patient, 'GET', $registry)->assertForbidden();
+            $this->callApi($nurse, 'GET', $registry)->assertForbidden();
+            $email = $registry.'/email/'.$nurse->id;
+            $address = 'pr41-alerts@example.invalid';
+            $loginAddress = $nurse->email;
+            $this->callApi($researcher, 'PATCH', $email, ['destination' => 'invalid', 'active' => true])->assertUnprocessable();
+            $this->callApi($researcher, 'PATCH', $email, ['destination' => $address, 'active' => true])->assertOk();
+            $this->callApi($researcher, 'PATCH', $registry.'/email/'.$researcher->id, ['destination' => $address, 'active' => true])->assertConflict();
+            $this->callApi($researcher, 'POST', $email.'/challenge')->assertConflict();
+            $this->assertNull(StaffDestinations::verifiedEmail($nurse->id));
+            $row = DB::table('staff_notification_emails')->where('staff_id', $nurse->id);
+            $row->update(['challenge_hash' => StaffDestinations::digest($row->first()->destination_key.':123456'),
+                'challenge_expires_at' => now()->utc()->addMinutes(10)]);
+            $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '999999'])->assertUnprocessable();
+            $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '123456'])->assertOk();
+            $this->assertSame($address, StaffDestinations::verifiedEmail($nurse->id)->address);
+            $this->assertSame($loginAddress, $nurse->fresh()->email);
+            $this->callApi($researcher, 'PATCH', $email, ['destination' => 'pr41-changed@example.invalid', 'active' => true])->assertOk();
+            $this->assertNull(StaffDestinations::verifiedEmail($nurse->id));
+            $this->callApi($researcher, 'DELETE', $email)->assertOk();
+            $this->callApi($researcher, 'GET', $registry.'/evidence')->assertOk()->assertDontSee($address);
+            $this->callApi($researcher, 'PATCH', $contact, $number)->assertOk();
+            $this->assertDatabaseMissing('staff_contact_numbers', ['phone_encrypted' => $fictional]);
+            $this->callApi($researcher, 'PATCH', $contact, $number + ['verify' => true])->assertOk();
+            $start = ['staff_id' => $nurse->id, 'kind' => 'PEMANTAU', 'starts_at' => '2026-12-01T09:00:00+07:00'];
+            $this->callApi($nurse, 'POST', $assignment, $start)->assertForbidden();
+            $this->callApi($researcher, 'POST', $assignment, $start)->assertOk();
+            $this->callApi($researcher, 'POST', $assignment, $start)->assertConflict();
+            $id = $this->callApi($researcher, 'GET', $assignment)->assertOk()->assertJsonPath('data.0.state', 'ACTIVE')->json('data.0.id');
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonPath('data.0.phone', $fictional);
+            $this->callApi($other, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(0, 'data');
+            $this->callApi($researcher, 'POST', $assignment.'/'.$id.'/end')->assertOk();
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(0, 'data');
+            $this->callApi($researcher, 'GET', $assignment)->assertOk()->assertJsonPath('data.0.state', 'EXPIRED');
+            $this->callApi($researcher, 'DELETE', $contact)->assertOk();
+            $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_directory.assignment_ended', 'entity_id' => (string) $id]);
 
             $this->callApi($researcher, 'POST', '/research/daily-instruments/publish', [
                 'version' => 'SYNTHETIC-UAT-PR28-TEST', 'expected_current_version' => null, 'confirm_publication' => true,

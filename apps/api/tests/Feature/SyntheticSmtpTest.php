@@ -8,10 +8,12 @@ use App\Models\ResearchRole;
 use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\SyntheticMonitoring;
+use App\Notifications\StaffDestinations;
 use App\Notifications\SyntheticAlertEmail;
 use App\Notifications\SyntheticAlertNotifications;
 use Carbon\CarbonImmutable;
 use Illuminate\Mail\SentMessage;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Mockery;
@@ -40,11 +42,17 @@ class SyntheticSmtpTest extends TestCase
             $researcher->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
             $nurse = StaffUser::factory()->create(['email' => 'unassigned-fixture@example.org']);
             $nurse->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_PEMANTAU']));
+            $register = fn (StaffUser $staff, string $address) => DB::table('staff_notification_emails')->insert([
+                'staff_id' => $staff->id, 'notification_email' => Crypt::encryptString($address),
+                'destination_key' => StaffDestinations::digest($address), 'is_active' => true,
+                'verified_at' => now(), 'verified_by' => $researcher->id, 'created_by' => $researcher->id, 'updated_by' => $researcher->id,
+            ]);
+            $register($researcher, $researcher->email);
+            $register($nurse, $nurse->email);
             config([
                 'assessment.synthetic_uat' => true, 'assessment.synthetic_monitoring' => true, 'assessment.synthetic_clinical_v2' => true,
                 'telenapas_notifications.email' => true, 'telenapas_notifications.email_mode' => 'smtp',
                 'telenapas_notifications.smtp_enabled' => true,
-                'telenapas_notifications.smtp_verified_staff' => [$researcher->id => $researcher->email, $nurse->id => $nurse->email],
                 'mail.mailers.telenapas_gmail.username' => 'sender-fixture@example.org',
                 'mail.mailers.telenapas_gmail.password' => str_repeat('x', 16),
             ]);
@@ -109,14 +117,31 @@ class SyntheticSmtpTest extends TestCase
             $this->assertSame('LEASE_EXPIRED', $worker->inspect($delivery->id)->failure_code);
             $this->assertSame('UNCERTAIN', $worker->inspect($delivery->id)->status);
             $this->assertTrue($worker->retry($delivery->id, true));
-            $researcher->update(['email' => 'changed-fixture@example.org']);
+            DB::table('staff_notification_emails')->where('staff_id', $researcher->id)->update(['is_active' => false]);
             $this->assertSame(1, $worker->drainEmail());
             $this->assertSame('CANCELLED', $worker->inspect($delivery->id)->status);
-            $researcher->update(['email' => 'smtp-fixture@example.org']);
+            DB::table('staff_notification_emails')->where('staff_id', $researcher->id)->update(['is_active' => true]);
             config(['telenapas_notifications.smtp_smoke_enabled' => true]);
             $this->artisan('telenapas:email-smoke '.$researcher->id)->expectsOutput('NOT_AUTHORIZED')->assertExitCode(1);
             $this->artisan('telenapas:email-smoke '.$researcher->id.' --confirm')->expectsOutput('ACCEPTED')->assertExitCode(0);
             $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_notification.smtp_smoke']);
+            config(['telenapas_notifications.verification_destinations' => [$nurse->email]]);
+            $token = $researcher->createToken('smtp-fixture', ['api'], now()->addHour())->plainTextToken;
+            $path = '/api/v1/research/synthetic-staff/email/'.$nurse->id;
+            $verification = Mockery::mock();
+            $mailer->shouldReceive('to')->with($nurse->email)->once()->andReturn($verification);
+            $code = null;
+            $verification->shouldReceive('send')->once()->andReturnUsing(function (SyntheticAlertEmail $email) use (&$code) {
+                $code = (new \ReflectionProperty($email, 'verificationCode'))->getValue($email);
+
+                return Mockery::mock(SentMessage::class);
+            });
+            $this->postJson($path.'/challenge', [], ['Authorization' => 'Bearer '.$token])
+                ->assertOk()->assertExactJson(['synthetic_uat' => true, 'data' => []]);
+            $this->assertMatchesRegularExpression('/^[0-9]{6}$/', $code);
+            $this->postJson($path.'/challenge', [], ['Authorization' => 'Bearer '.$token])->assertTooManyRequests();
+            $this->postJson($path.'/verify', ['code' => $code], ['Authorization' => 'Bearer '.$token])->assertOk();
+            $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_directory.email_challenge']);
             $secondCase = app(SyntheticMonitoring::class)->insert($participant, [
                 'date_wib' => '2026-12-06', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 40,
             ], 'KUNING', ['ABSOLUTE_VAS'], $now);
@@ -146,7 +171,9 @@ class SyntheticSmtpTest extends TestCase
             $backup = StaffUser::factory()->create(['email' => 'backup-fixture@example.org']);
             $backup->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_CADANGAN']));
             ParticipantAssignment::factory()->create(['responden_id' => $participant->id, 'pengguna_id' => $backup->id, 'jenis' => 'CADANGAN']);
-            config(['telenapas_notifications.smtp_verified_staff' => [$backup->id => $backup->email, $researcher->id => 'invalid']]);
+            $register($backup, $backup->email);
+            DB::table('staff_notification_emails')->where('staff_id', $researcher->id)->update(['is_active' => false, 'verified_at' => null]);
+            DB::table('staff_notification_emails')->where('staff_id', $nurse->id)->update(['deleted_at' => now()]);
             $thirdCase = app(SyntheticMonitoring::class)->insert($participant, [
                 'date_wib' => '2026-12-07', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 70,
             ], 'MERAH', ['ABSOLUTE_VAS'], $now);
@@ -155,7 +182,7 @@ class SyntheticSmtpTest extends TestCase
             $this->assertDatabaseMissing('synthetic_notification_deliveries', ['case_id' => $thirdCase, 'staff_id' => $researcher->id]);
             $summary = DB::table('audit_log')->where('entity_id', $thirdCase)->where('aksi', 'synthetic_notification.recipients_evaluated')->value('metadata_redacted');
             $this->assertEquals(['outcome_code' => 'READY', 'purpose_code' => 'COUNTS_1_1_0'], json_decode($summary, true));
-            config(['telenapas_notifications.smtp_verified_staff' => []]);
+            DB::table('staff_notification_emails')->update(['is_active' => false, 'deleted_at' => now()]);
             $noRecipientCase = app(SyntheticMonitoring::class)->insert($participant, [
                 'date_wib' => '2026-12-08', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 70,
             ], 'MERAH', ['ABSOLUTE_VAS'], $now);

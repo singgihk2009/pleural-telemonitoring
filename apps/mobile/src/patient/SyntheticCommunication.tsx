@@ -1,33 +1,54 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, TextInput } from 'react-native';
+import { AppState, Linking, Platform, TextInput } from 'react-native';
 import { ApiError } from './api';
 import { usePatient } from './context';
 import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
 import { styles } from './theme';
+import { emergency } from './nativeActions';
 
 export const communicationPath = '/patient/synthetic-communication';
-type Contact = { role: string; label: string; phone: string };
+type Contact = { id: number; role: string; label: string; phone: string; availability?: string | null };
+const isPhone = (value: unknown): value is string => typeof value === 'string' && /^\+[1-9][0-9]{7,14}$/.test(value);
 
 export function ContactDirectory() {
-  const { api } = usePatient();
+  const { api, offline } = usePatient();
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
+    const listener = AppState.addEventListener('change', next => {
+      setContacts(null);
+      if (next === 'active') setReload(n => n + 1);
+    });
+    return () => listener.remove();
+  }, []);
+  useEffect(() => {
+    setContacts(null);
+    if (offline) return;
     let active = true;
+    setError('');
     void api<{ synthetic_uat: boolean; data: Contact[] }>(communicationPath + '/contacts')
       .then(result => {
         if (!result.synthetic_uat) throw new Error('Unexpected profile');
-        if (active) setContacts(result.data.filter(contact => /^\+[1-9][0-9]{7,14}$/.test(contact.phone)));
+        if (active) setContacts(result.data.filter(contact => isPhone(contact.phone)));
       }).catch(() => { if (active) setError('Kontak belum dapat dimuat.'); });
     return () => { active = false; };
-  }, [api, reload]);
+  }, [api, offline, reload]);
   async function open(contact: Contact, whatsapp: boolean) {
     setActionError('');
+    if (offline) return;
     try {
-      await Linking.openURL(whatsapp ? `whatsapp://send?phone=${contact.phone.slice(1)}` : `tel:${contact.phone}`);
+      const current = await api<{ synthetic_uat: boolean; data: Contact[] }>(communicationPath + '/contacts');
+      const latest = current.synthetic_uat && current.data.find(row => row.id === contact.id && row.phone === contact.phone && isPhone(row.phone));
+      if (!latest) {
+        setContacts(null);
+        setReload(n => n + 1);
+        setActionError('Kontak berubah atau tidak lagi tersedia. Periksa daftar terbaru.');
+        return;
+      }
+      await Linking.openURL(whatsapp ? `https://wa.me/${latest.phone.slice(1)}` : `tel:${latest.phone}`);
     } catch {
       setActionError(whatsapp ? 'WhatsApp tidak dapat dibuka. Gunakan tombol Telepon sebagai alternatif.'
         : 'Aplikasi telepon tidak dapat dibuka pada perangkat ini.');
@@ -35,14 +56,16 @@ export function ContactDirectory() {
   }
   return <Frame title="Kontak penelitian" help={false}>
     <Copy>Pilih WhatsApp atau Telepon untuk menghubungi tim penelitian.</Copy>
-    {error ? <Notice>{error}</Notice> : !contacts ? <Copy>Memuat kontak…</Copy> : contacts.length === 0 && <Copy>Belum ada kontak yang tersedia.</Copy>}
+    <Button title="Darurat 119" danger onPress={() => { void emergency(); }} />
+    {offline ? <Notice>Kontak terbaru memerlukan koneksi internet.</Notice> : error ? <Notice>{error}</Notice> : !contacts ? <Copy>Memuat kontak…</Copy> : contacts.length === 0 && <Copy>Belum ada kontak yang tersedia.</Copy>}
     {actionError && <Notice>{actionError}</Notice>}
-    {contacts?.map(contact => <Card key={contact.role}>
+    {!offline && contacts?.map(contact => <Card key={contact.id}>
       <Heading>{contact.label}</Heading>
+      {!!contact.availability && <Copy>{contact.availability}</Copy>}
       <Button title={`WhatsApp ${contact.label}`} onPress={() => { void open(contact, true); }} />
       <Button title={`Telepon ${contact.label}`} secondary onPress={() => { void open(contact, false); }} />
     </Card>)}
-    <Button title="Muat ulang kontak" secondary onPress={() => { setError(''); setContacts(null); setReload(n => n + 1); }} />
+    <Button title="Muat ulang kontak" secondary disabled={offline} onPress={() => { setError(''); setContacts(null); setReload(n => n + 1); }} />
   </Frame>;
 }
 
