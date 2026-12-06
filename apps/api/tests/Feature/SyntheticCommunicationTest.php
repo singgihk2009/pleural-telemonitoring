@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Auth\ParticipantAccess;
 use App\Models\Participant;
 use App\Models\PatientCredential;
 use App\Models\ResearchRole;
@@ -65,10 +66,17 @@ class SyntheticCommunicationTest extends TestCase
             $this->callApi($researcher, 'PATCH', $registry.'/email/'.$researcher->id, ['destination' => $address, 'active' => true])->assertConflict();
             $this->callApi($researcher, 'POST', $email.'/challenge')->assertConflict();
             $this->assertNull(StaffDestinations::verifiedEmail($nurse->id));
+            config(['telenapas_notifications.verification_destinations' => [$address]]);
             $row = DB::table('staff_notification_emails')->where('staff_id', $nurse->id);
             $row->update(['challenge_hash' => StaffDestinations::digest($row->first()->destination_key.':123456'),
                 'challenge_expires_at' => now()->utc()->addMinutes(10)]);
+            config(['telenapas_notifications.verification_destinations' => []]);
+            $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '123456'])->assertUnprocessable();
+            config(['telenapas_notifications.verification_destinations' => [$address]]);
+            $row->update(['challenge_attempts' => 4]);
             $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '999999'])->assertUnprocessable();
+            $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '123456'])->assertUnprocessable();
+            $row->update(['challenge_attempts' => 0]);
             $this->callApi($researcher, 'POST', $email.'/verify', ['code' => '123456'])->assertOk();
             $this->assertSame($address, StaffDestinations::verifiedEmail($nurse->id)->address);
             $this->assertSame($loginAddress, $nurse->fresh()->email);
@@ -89,6 +97,40 @@ class SyntheticCommunicationTest extends TestCase
             $this->callApi($researcher, 'POST', $assignment.'/'.$id.'/end')->assertOk();
             $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(0, 'data');
             $this->callApi($researcher, 'GET', $assignment)->assertOk()->assertJsonPath('data.0.state', 'EXPIRED');
+            $scheduler = StaffUser::factory()->create();
+            $scheduler->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PENELITI_UTAMA']));
+            $this->callApi($scheduler, 'POST', $assignment.'/'.$id.'/end')->assertConflict();
+            $future = array_replace($start, ['starts_at' => '2026-12-01T10:00:00+07:00', 'ends_at' => '2026-12-01T12:00:00+07:00']);
+            $this->callApi($scheduler, 'POST', $assignment, $future)->assertOk();
+            $this->travel(1)->seconds();
+            $bounded = $this->callApi($scheduler, 'GET', $assignment)->assertJsonPath('data.0.state', 'ACTIVE')->json('data.0.id');
+            $backup = StaffUser::factory()->create();
+            $backup->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_CADANGAN']));
+            $this->callApi($scheduler, 'POST', $assignment, array_replace($future, ['kind' => 'CADANGAN']))->assertUnprocessable();
+            $this->callApi($scheduler, 'POST', $assignment, array_replace($future, ['staff_id' => $backup->id, 'kind' => 'CADANGAN']))->assertOk();
+            $this->callApi($scheduler, 'POST', '/research/synthetic-assignments/'.$other->responden_id.'/'.$bounded.'/end')->assertNotFound();
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertJsonCount(1, 'data');
+            $phoneRow = DB::table('staff_contact_numbers')->where('staff_id', $nurse->id);
+            $ciphertext = $phoneRow->value('phone_encrypted');
+            $phoneRow->update(['phone_encrypted' => 'invalid-ciphertext']);
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertOk()->assertJsonCount(0, 'data');
+            $this->callApi($scheduler, 'GET', $registry)->assertOk()->assertDontSee('invalid-ciphertext');
+            $phoneRow->update(['phone_encrypted' => $ciphertext]);
+            $this->assertTrue(app(ParticipantAccess::class)->monitoringVisible($nurse, Participant::whereKey($person->id))->exists());
+            $this->callApi($scheduler, 'POST', $assignment.'/'.$bounded.'/end')->assertOk();
+            $this->assertFalse(app(ParticipantAccess::class)->monitoringVisible($nurse, Participant::whereKey($person->id))->exists());
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertJsonCount(0, 'data');
+
+            $scheduled = array_replace($future, ['starts_at' => '2026-12-01T12:00:00+07:00', 'ends_at' => '2026-12-01T14:00:00+07:00']);
+            $this->callApi($scheduler, 'POST', $assignment, $scheduled)->assertOk();
+            $scheduledId = $this->callApi($scheduler, 'GET', $assignment)->assertJsonPath('data.0.state', 'SCHEDULED')->json('data.0.id');
+            $this->callApi($scheduler, 'POST', $assignment, array_replace($scheduled, ['starts_at' => '2026-12-01T11:00:00+07:00']))->assertConflict();
+            $this->callApi($scheduler, 'POST', $assignment, array_replace($scheduled, ['starts_at' => '2026-12-01T14:00:00+07:00', 'ends_at' => null]))->assertOk();
+            $this->callApi($scheduler, 'POST', $assignment.'/'.$scheduledId.'/end')->assertOk();
+            $this->callApi($scheduler, 'GET', $assignment)->assertJsonFragment(['id' => $scheduledId, 'state' => 'EXPIRED']);
+            $this->callApi($scheduler, 'POST', $assignment.'/'.$scheduledId.'/end')->assertConflict();
+            $this->callApi($patient, 'GET', $api.'/contacts')->assertJsonCount(0, 'data');
+
             $this->callApi($researcher, 'DELETE', $contact)->assertOk();
             $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_directory.assignment_ended', 'entity_id' => (string) $id]);
 

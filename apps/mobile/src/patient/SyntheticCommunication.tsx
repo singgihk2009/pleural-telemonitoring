@@ -17,8 +17,10 @@ export function ContactDirectory() {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [reload, setReload] = useState(0);
+  const contactGeneration = useRef(0);
   useEffect(() => {
     const listener = AppState.addEventListener('change', next => {
+      contactGeneration.current++;
       setContacts(null);
       if (next === 'active') setReload(n => n + 1);
     });
@@ -34,13 +36,15 @@ export function ContactDirectory() {
         if (!result.synthetic_uat) throw new Error('Unexpected profile');
         if (active) setContacts(result.data.filter(contact => isPhone(contact.phone)));
       }).catch(() => { if (active) setError('Kontak belum dapat dimuat.'); });
-    return () => { active = false; };
+    return () => { active = false; contactGeneration.current++; };
   }, [api, offline, reload]);
   async function open(contact: Contact, whatsapp: boolean) {
     setActionError('');
     if (offline) return;
+    const generation = contactGeneration.current;
     try {
       const current = await api<{ synthetic_uat: boolean; data: Contact[] }>(communicationPath + '/contacts');
+      if (generation !== contactGeneration.current) return;
       const latest = current.synthetic_uat && current.data.find(row => row.id === contact.id && row.phone === contact.phone && isPhone(row.phone));
       if (!latest) {
         setContacts(null);
@@ -50,6 +54,7 @@ export function ContactDirectory() {
       }
       await Linking.openURL(whatsapp ? `https://wa.me/${latest.phone.slice(1)}` : `tel:${latest.phone}`);
     } catch {
+      if (generation !== contactGeneration.current) return;
       setActionError(whatsapp ? 'WhatsApp tidak dapat dibuka. Gunakan tombol Telepon sebagai alternatif.'
         : 'Aplikasi telepon tidak dapat dibuka pada perangkat ini.');
     }

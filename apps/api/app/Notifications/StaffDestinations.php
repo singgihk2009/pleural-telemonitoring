@@ -27,12 +27,19 @@ final class StaffDestinations
         if (! $row) {
             return null;
         }
+        $row->address = self::read($row->notification_email, $row->destination_key);
+
+        return filter_var($row->address, FILTER_VALIDATE_EMAIL) ? $row : null;
+    }
+
+    public static function read(string $ciphertext, string $digest): ?string
+    {
         try {
-            $row->address = Crypt::decryptString($row->notification_email);
+            $value = Crypt::decryptString($ciphertext);
         } catch (DecryptException) {
             return null;
         }
 
-        return filter_var($row->address, FILTER_VALIDATE_EMAIL) && hash_equals($row->destination_key, self::digest($row->address)) ? $row : null;
+        return hash_equals($digest, self::digest($value)) ? $value : null;
     }
 }

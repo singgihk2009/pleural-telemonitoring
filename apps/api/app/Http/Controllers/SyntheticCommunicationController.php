@@ -13,10 +13,10 @@ use App\Models\StaffUser;
 use App\Monitoring\SyntheticMonitoring;
 use App\Notifications\AlertStaff;
 use App\Notifications\NotificationChannels;
+use App\Notifications\StaffDestinations;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +31,7 @@ class SyntheticCommunicationController extends Controller
             ->where('a.responden_id', $participant->id)->where('a.mulai_pada', '<=', $now)
             ->where(fn ($q) => $q->whereNull('a.berakhir_pada')->orWhere('a.berakhir_pada', '>', $now))
             ->whereNull('n.deleted_at')->whereNotNull('n.verified_at')->where('n.is_active', true)
-            ->orderBy('a.jenis', 'desc')->orderBy('n.priority')->orderBy('a.id')->get(['a.*', 'n.phone_encrypted', 'n.availability']);
+            ->orderBy('a.jenis', 'desc')->orderBy('n.priority')->orderBy('a.id')->get(['a.*', 'n.phone_encrypted', 'n.destination_key', 'n.availability']);
         $data = [];
         foreach ($rows as $row) {
             $staff = StaffUser::find($row->pengguna_id);
@@ -40,10 +40,14 @@ class SyntheticCommunicationController extends Controller
                 || ! $staff->hasRole($primary ? ResearchRoleCode::Nurse : ResearchRoleCode::BackupNurse)) {
                 continue;
             }
+            $phone = StaffDestinations::read($row->phone_encrypted, $row->destination_key);
+            if ($phone === null || ! preg_match('/\A\+[1-9][0-9]{7,14}\z/', $phone)) {
+                continue;
+            }
             $data[] = [
                 'id' => $row->id, 'role' => $primary ? 'nurse' : 'backup',
                 'label' => ($primary ? 'Perawat utama' : 'Perawat cadangan').' · '.$staff->nama,
-                'phone' => Crypt::decryptString($row->phone_encrypted),
+                'phone' => $phone,
                 'availability' => $row->availability,
             ];
         }

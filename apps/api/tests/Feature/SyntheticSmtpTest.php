@@ -182,6 +182,24 @@ class SyntheticSmtpTest extends TestCase
             $this->assertDatabaseMissing('synthetic_notification_deliveries', ['case_id' => $thirdCase, 'staff_id' => $researcher->id]);
             $summary = DB::table('audit_log')->where('entity_id', $thirdCase)->where('aksi', 'synthetic_notification.recipients_evaluated')->value('metadata_redacted');
             $this->assertEquals(['outcome_code' => 'READY', 'purpose_code' => 'COUNTS_1_1_0'], json_decode($summary, true));
+            $backupEmail = '/api/v1/research/synthetic-staff/email/'.$backup->id;
+            $headers = ['Authorization' => 'Bearer '.$token];
+            $this->patchJson($backupEmail, ['destination' => 'changed@example.org', 'active' => true], $headers)->assertOk();
+            $this->assertDatabaseHas('synthetic_notification_deliveries', [
+                'case_id' => $thirdCase, 'status' => 'CANCELLED', 'failure_code' => 'DESTINATION_CHANGED',
+            ]);
+            $this->assertNull(StaffDestinations::verifiedEmail($backup->id));
+            $this->assertSame('backup-fixture@example.org', $backup->fresh()->email);
+            $this->assertSame(0, $worker->drainEmail());
+
+            DB::table('synthetic_notification_deliveries')->insert([
+                'case_id' => $thirdCase, 'staff_id' => $researcher->id, 'channel' => 'email', 'mode' => 'array',
+                'status' => 'PENDING', 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $arrayId = DB::table('synthetic_notification_deliveries')->where('mode', 'array')->value('id');
+            $this->assertFalse($worker->retry($arrayId, true));
+            $this->assertSame(0, $worker->drainEmail());
+            $this->assertSame('PENDING', $worker->inspect($arrayId)->status);
             DB::table('staff_notification_emails')->update(['is_active' => false, 'deleted_at' => now()]);
             $noRecipientCase = app(SyntheticMonitoring::class)->insert($participant, [
                 'date_wib' => '2026-12-08', 'rule_version' => ClinicalRuleV2::VERSION, 'vas' => 70,

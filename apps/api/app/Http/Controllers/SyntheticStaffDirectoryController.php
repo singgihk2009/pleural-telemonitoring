@@ -147,8 +147,8 @@ final class SyntheticStaffDirectoryController extends Controller
         [$address, $hash, $id] = DB::transaction(function () use ($staff, $code) {
             $row = DB::table('staff_notification_emails')->where('staff_id', $staff)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($row && AlertStaff::eligible(StaffUser::findOrFail($staff)), 404);
-            $address = Crypt::decryptString($row->notification_email);
-            abort_unless(in_array($address, (array) config('telenapas_notifications.verification_destinations'), true), 403);
+            $address = StaffDestinations::read($row->notification_email, $row->destination_key);
+            abort_unless($address !== null && in_array($address, (array) config('telenapas_notifications.verification_destinations'), true), 403);
             $hash = StaffDestinations::digest($row->destination_key.':'.$code);
             DB::table('staff_notification_emails')->where('id', $row->id)->update([
                 'challenge_hash' => $hash, 'challenge_expires_at' => now()->utc()->addMinutes(10), 'challenge_attempts' => 0,
@@ -175,7 +175,9 @@ final class SyntheticStaffDirectoryController extends Controller
             $query = DB::table('staff_notification_emails')->where('staff_id', $staff)->whereNull('deleted_at');
             $row = (clone $query)->lockForUpdate()->first();
             abort_unless($row && AlertStaff::eligible(StaffUser::findOrFail($staff)), 404);
-            if (! $row->challenge_hash || $row->challenge_attempts >= 5 || $row->challenge_expires_at <= now()->utc()->toDateTimeString()) {
+            $address = StaffDestinations::read($row->notification_email, $row->destination_key);
+            if ($address === null || ! in_array($address, (array) config('telenapas_notifications.verification_destinations'), true)
+                || ! $row->challenge_hash || ! $row->challenge_expires_at || $row->challenge_attempts >= 5 || $row->challenge_expires_at <= now()->utc()->toDateTimeString()) {
                 return false;
             }
             if (! hash_equals($row->challenge_hash, StaffDestinations::digest($row->destination_key.':'.$input['code']))) {
@@ -200,12 +202,17 @@ final class SyntheticStaffDirectoryController extends Controller
         $this->participant($participant);
         $now = now()->utc();
         $rows = DB::table('participant_assignments')->where('responden_id', $participant)->orderByDesc('mulai_pada')->get()
-            ->map(fn ($row) => [
-                'id' => $row->id, 'staff_id' => $row->pengguna_id, 'kind' => $row->jenis,
-                'starts_at' => CarbonImmutable::parse($row->mulai_pada, 'UTC')->toISOString(),
-                'ends_at' => $row->berakhir_pada ? CarbonImmutable::parse($row->berakhir_pada, 'UTC')->toISOString() : null,
-                'state' => $row->berakhir_pada && CarbonImmutable::parse($row->berakhir_pada, 'UTC')->lte($now) ? 'EXPIRED' : (CarbonImmutable::parse($row->mulai_pada, 'UTC')->gt($now) ? 'SCHEDULED' : 'ACTIVE'),
-            ]);
+            ->map(function ($row) use ($now) {
+                $start = CarbonImmutable::parse($row->mulai_pada, 'UTC');
+                $end = $row->berakhir_pada ? CarbonImmutable::parse($row->berakhir_pada, 'UTC') : null;
+                $expired = $end && ($end->lte($now) || $end->lte($start));
+
+                return [
+                    'id' => $row->id, 'staff_id' => $row->pengguna_id, 'kind' => $row->jenis,
+                    'starts_at' => $start->toISOString(), 'ends_at' => $end?->toISOString(),
+                    'state' => $expired ? 'EXPIRED' : ($start->gt($now) ? 'SCHEDULED' : 'ACTIVE'),
+                ];
+            });
 
         return $this->respond($rows->all());
     }
@@ -230,8 +237,9 @@ final class SyntheticStaffDirectoryController extends Controller
             if ($end) {
                 $overlap->where('mulai_pada', '<', $end);
             }
-            abort_if($overlap->exists() || DB::table('participant_assignments')->where('responden_id', $participant)
-                ->where('pengguna_id', $staff->id)->where('mulai_pada', $start)->exists(), 409);
+            // The participant row serializes all assignment mutations for this participant.
+            abort_if($overlap->lockForUpdate()->first(['id']) || DB::table('participant_assignments')->where('responden_id', $participant)
+                ->where('pengguna_id', $staff->id)->where('mulai_pada', $start)->lockForUpdate()->first(['id']), 409);
             $id = DB::table('participant_assignments')->insertGetId([
                 'responden_id' => $participant, 'pengguna_id' => $staff->id, 'jenis' => $data['kind'],
                 'mulai_pada' => $start, 'berakhir_pada' => $end, 'created_at' => now()->utc(), 'updated_at' => now()->utc(),
@@ -251,7 +259,9 @@ final class SyntheticStaffDirectoryController extends Controller
             $row = (clone $query)->lockForUpdate()->first();
             abort_unless($row, 404);
             $now = now()->utc();
-            abort_if($row->berakhir_pada && CarbonImmutable::parse($row->berakhir_pada, 'UTC')->lte($now)->toDateTimeString(), 409);
+            $start = CarbonImmutable::parse($row->mulai_pada, 'UTC');
+            $end = $row->berakhir_pada ? CarbonImmutable::parse($row->berakhir_pada, 'UTC') : null;
+            abort_if($end && ($end->lte($now) || $end->lte($start)), 409);
             $query->update(['berakhir_pada' => max($row->mulai_pada, $now->toDateTimeString()), 'updated_at' => $now]);
             $audit->record($request, 'synthetic_directory.assignment_ended', 'SUCCESS', (string) $assignment, 'participant_assignment');
         }, 3);
@@ -261,8 +271,10 @@ final class SyntheticStaffDirectoryController extends Controller
 
     private function destination(?object $row, string $column): ?array
     {
-        return $row ? [
-            'destination' => Crypt::decryptString($row->{$column}), 'active' => (bool) $row->is_active,
+        $value = $row ? StaffDestinations::read($row->{$column}, $row->destination_key) : null;
+
+        return $value !== null ? [
+            'destination' => $value, 'active' => (bool) $row->is_active,
             'verified' => $row->verified_at !== null, 'archived' => $row->deleted_at !== null,
             'priority' => $row->priority ?? null, 'availability' => $row->availability ?? null,
         ] : null;

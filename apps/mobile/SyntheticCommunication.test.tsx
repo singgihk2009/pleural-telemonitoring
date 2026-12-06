@@ -44,6 +44,22 @@ test('an expired assignment cannot open a previously visible contact', async () 
   } finally { open.mockRestore(); }
 });
 
+test('leaving the contact screen prevents a pending recheck from opening a link', async () => {
+  const open = jest.spyOn(Linking, 'openURL');
+  const response = { synthetic_uat: true, data: [{ id: 1, role: 'nurse', label: 'Perawat utama', phone: '+12025550199' }] };
+  let complete!: (value: typeof response) => void;
+  try {
+    const api = jest.fn().mockResolvedValueOnce(response)
+      .mockReturnValueOnce(new Promise<typeof response>(resolve => { complete = resolve; }));
+    const page = await mount(api, <ContactDirectory />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'WhatsApp Perawat utama' }));
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(() => { page.unmount(); });
+    await act(() => { complete(response); });
+    expect(open).not.toHaveBeenCalled();
+  } finally { open.mockRestore(); }
+});
+
 test('offline contacts require a connection while the emergency action remains available', async () => {
   const api = jest.fn();
   await mount(api, <ContactDirectory />, null, true);
