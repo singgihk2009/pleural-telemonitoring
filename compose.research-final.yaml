@@ -1,0 +1,63 @@
+name: telenapas-research-final
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: telenapas_research_final
+      MYSQL_USER: telenapas_final
+      MYSQL_PASSWORD: ${FINAL_DB_PASSWORD:?Set privately}
+      MYSQL_ROOT_PASSWORD: ${FINAL_DB_ROOT_PASSWORD:?Set privately}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u $$MYSQL_USER $$MYSQL_DATABASE -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  api:
+    build: apps/api
+    working_dir: /app
+    volumes:
+      - ./apps/api:/app:ro
+      - api_vendor:/app/vendor
+      - api_storage:/app/storage
+      - api_cache:/app/bootstrap/cache
+    environment:
+      APP_ENV: research-final
+      APP_DEBUG: "false"
+      APP_KEY: ${FINAL_APP_KEY:?Set privately}
+      APP_URL: https://telenapas.sintaraniapp.net
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: telenapas_research_final
+      DB_USERNAME: telenapas_final
+      DB_PASSWORD: ${FINAL_DB_PASSWORD:?Set privately}
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      TELENAPAS_RESEARCH_FINAL: "true"
+      TELENAPAS_FINAL_MYSQL_UUID: ${FINAL_MYSQL_UUID:-}
+      TELENAPAS_FINAL_COLLECTION: ${FINAL_COLLECTION:-false}
+      TELENAPAS_FINAL_APPROVED_HASHES: "${FINAL_APPROVED_HASHES:-}"
+      TELENAPAS_FINAL_HEALTH_ITUES_REFERENCE: ${FINAL_HEALTH_ITUES_REFERENCE:-}
+      TELENAPAS_NOTIFY_EMAIL: ${FINAL_NOTIFY_EMAIL:-false}
+      TELENAPAS_NOTIFY_EMAIL_MODE: smtp
+      TELENAPAS_NOTIFY_SMTP_ENABLED: ${FINAL_SMTP_ENABLED:-false}
+      TELENAPAS_NOTIFY_SMTP_SMOKE_ENABLED: ${FINAL_SMOKE_ENABLED:-false}
+      TELENAPAS_NOTIFY_VERIFICATION_DESTINATIONS: "${FINAL_VERIFICATION_DESTINATIONS:-[]}"
+      TELENAPAS_GMAIL_USERNAME: ${FINAL_GMAIL_USERNAME:-}
+      TELENAPAS_GMAIL_APP_PASSWORD: ${FINAL_GMAIL_APP_PASSWORD:-}
+      TELENAPAS_NOTIFY_WHATSAPP: "false"
+      WHATSAPP_ENABLED: "false"
+      TELENAPAS_NOTIFY_FCM: "false"
+    ports:
+      - "127.0.0.1:18043:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["sh", "-ec", "composer install --no-interaction --prefer-dist; exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
+volumes:
+  mysql_data:
+  api_vendor:
+  api_storage:
+  api_cache:

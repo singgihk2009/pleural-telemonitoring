@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
+use App\Assessment\ResearchFinal;
 use App\Auth\ResearchRoleCode;
 use App\Auth\SecurityAudit;
 use App\Communication\SyntheticCommunication;
@@ -52,7 +53,7 @@ class SyntheticCommunicationController extends Controller
             ];
         }
 
-        return response()->json(['synthetic_uat' => true, 'data' => $data])->header('Cache-Control', 'no-store, private');
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => $data])->header('Cache-Control', 'no-store, private');
     }
 
     public function inbox(Request $request, SyntheticCommunication $communication, DailyInstrument $instruments): JsonResponse
@@ -67,7 +68,7 @@ class SyntheticCommunicationController extends Controller
         }
         $rows = DB::table('synthetic_inbox')->where('participant_id', $person->id)->orderByDesc('due_at')->orderByDesc('id')->paginate(25);
 
-        return response()->json(['synthetic_uat' => true, 'data' => $rows->getCollection()->map(fn ($row) => [
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => $rows->getCollection()->map(fn ($row) => [
             'id' => $row->id, 'kind' => $row->kind, 'due_at' => $this->stamp($row->due_at),
             'read_at' => $row->read_at === null ? null : $this->stamp($row->read_at),
             'delivery_status' => 'IN_APP_AVAILABLE',
@@ -84,7 +85,7 @@ class SyntheticCommunicationController extends Controller
         $row = DB::table('synthetic_inbox')->where('participant_id', $person->responden_id)->where('id', $id)->first();
         abort_unless($row, 404);
 
-        return response()->json(['synthetic_uat' => true, 'data' => ['id' => $id, 'read_at' => $this->stamp($row->read_at)]]);
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => ['id' => $id, 'read_at' => $this->stamp($row->read_at)]]);
     }
 
     public function history(Request $request): JsonResponse
@@ -124,14 +125,14 @@ class SyntheticCommunicationController extends Controller
             $person = Participant::whereKey($patient->responden_id)->lockForUpdate()->firstOrFail();
             $credential = PatientCredential::whereKey($person->id)->lockForUpdate()->firstOrFail();
             $token = $credential->tokens()->whereKey($patient->currentAccessToken()->id)->first();
-            abort_unless(SyntheticMonitoring::isSynthetic($person) && $person->status === 'AKTIF' && $credential->revoked_at === null
+            abort_unless(SyntheticMonitoring::supports($person) && $person->status === 'AKTIF' && $credential->revoked_at === null
                 && $token && $token->expires_at?->isFuture() && $token->can('api'), 401);
             $table = DB::table('synthetic_incidents');
             $saved = (clone $table)->where('id', $id)->first();
             if ($saved) {
                 abort_unless($saved->participant_id === $person->id && collect($data)->every(fn ($value, $key) => $saved->{$key} === $value), 409);
 
-                return response()->json(['synthetic_uat' => true, 'data' => $this->incident($saved), 'replayed' => true]);
+                return response()->json([...ResearchFinal::responseProfile(), 'data' => $this->incident($saved), 'replayed' => true]);
             }
             abort_if($data['date_wib'] > DailyCalendar::today(), 422);
             if ($data['kind'] === 'RAWAT_INAP' && ($person->tanggal_pulang === null
@@ -142,7 +143,7 @@ class SyntheticCommunicationController extends Controller
             abort_unless($table->insertOrIgnore($record), 409);
             $audit->record($request, 'synthetic_incident.submitted', 'SUCCESS', $id, 'synthetic_incident');
 
-            return response()->json(['synthetic_uat' => true, 'data' => $this->incident((object) $record), 'replayed' => false], 201);
+            return response()->json([...ResearchFinal::responseProfile(), 'data' => $this->incident((object) $record), 'replayed' => false], 201);
         }, 3);
     }
 
@@ -150,7 +151,7 @@ class SyntheticCommunicationController extends Controller
     {
         abort_unless(SyntheticCommunication::enabled(), 404);
         $patient = $request->user();
-        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::isSynthetic($patient->participant), 403);
+        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::supports($patient->participant), 403);
 
         return $patient;
     }
@@ -164,7 +165,7 @@ class SyntheticCommunicationController extends Controller
 
     private function page($page): JsonResponse
     {
-        return response()->json(['synthetic_uat' => true, 'data' => $page->getCollection()->map(fn ($row) => $this->incident($row))->all(),
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => $page->getCollection()->map(fn ($row) => $this->incident($row))->all(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()]]);
     }
 

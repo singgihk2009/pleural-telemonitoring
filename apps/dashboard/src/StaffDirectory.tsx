@@ -117,7 +117,7 @@ export function StaffDirectory({session, onExpired}: {session: Session; onExpire
           onClick={() => { if (window.confirm('Arsipkan tujuan ini?')) void write(`${root}/${section}/${target.staff_id}`, 'DELETE') }}>Arsipkan</button>}
         {section === 'email' && target.email && !target.email.archived && <>
           <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm('Kirim kode ke kotak masuk uji yang diizinkan?')) void write(`${root}/email/${target.staff_id}/challenge`, 'POST', {})
+            if (window.confirm('Kirim kode ke alamat yang diizinkan?')) void write(`${root}/email/${target.staff_id}/challenge`, 'POST', {})
           }}>Kirim kode verifikasi</button>
           <label>Kode verifikasi<input name="code" autoComplete="off" inputMode="numeric" maxLength={6} /></label>
           <button type="button" disabled={busy} onClick={event => {
@@ -166,16 +166,16 @@ function Assignments({staff, session, onExpired}: {staff: Staff[]; session: Sess
       setParticipant(''); setRows(null); setOptions(null)
       void operation(async () => {
         const result = await request<{data: ParticipantOption[]}>('/research/participants/search', session.token, 'POST', {search, group: 'INTERVENSI'})
-        setOptions(result.data.filter(row => row.kode.startsWith('SYN-UAT-')))
+        setOptions(result.data.filter(row => session.researchFinalEnabled || row.kode.startsWith('SYN-UAT-')))
       })
     }}>
-      <label>Cari kode peserta sintetis<input value={search} required onChange={event => setSearch(event.target.value)} /></label>
+      <label>{session.researchFinalEnabled ? 'Cari kode peserta' : 'Cari kode peserta sintetis'}<input value={search} required onChange={event => setSearch(event.target.value)} /></label>
       <button type="submit" disabled={busy}>Cari peserta</button>
     </form>
     <label>Pilih peserta<select value={participant} onChange={event => {setRows(null); setParticipant(event.target.value)}}>
       <option value="">Pilih…</option>{options?.map(row => <option key={row.id} value={row.id}>{row.kode}</option>)}
     </select></label>
-    {options?.length === 0 && <p>Tidak ada peserta sintetis yang sesuai.</p>}
+    {options?.length === 0 && <p>{session.researchFinalEnabled ? 'Tidak ada peserta yang sesuai.' : 'Tidak ada peserta sintetis yang sesuai.'}</p>}
     {participant && (rows ? <ul>{rows.map(row => <li key={row.id}>
       {staff.find(option => option.staff_id === row.staff_id)?.name ?? `Staf #${row.staff_id}`} · {row.kind} · {row.state} · {stamp(row.starts_at)} WIB
       {row.ends_at && <> sampai {stamp(row.ends_at)} WIB</>}

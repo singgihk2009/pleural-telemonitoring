@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, request, type Session } from './api'
+import { matchesResearchProfile, ApiError, request, type Session } from './api'
 
 const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
 const states = ['BARU', 'DIKONFIRMASI', 'DITINDAKLANJUTI', 'SELESAI']
@@ -16,7 +16,7 @@ type Row = {
   escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
 }
-type Page = { synthetic_uat: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
+type Page = { synthetic_uat?: boolean; research_final?: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
 const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
 const base = '/research/synthetic-monitoring'
 
@@ -59,7 +59,7 @@ function RepeatSchedule({ disabled, onSchedule }: {disabled: boolean; onSchedule
   const [local, setLocal] = useState('')
   const due = Date.parse(`${local}+07:00`)
   return <div>
-    <label>Waktu VAS ulang simulasi (WIB)<input type="datetime-local" value={local} onChange={event => setLocal(event.target.value)} /></label>
+    <label>Waktu VAS ulang (WIB)<input type="datetime-local" value={local} onChange={event => setLocal(event.target.value)} /></label>
     <button type="button" className="secondary" disabled={disabled || !Number.isFinite(due)}
       onClick={() => onSchedule(new Date(due).toISOString())}>Simpan jadwal manual</button>
   </div>
@@ -83,24 +83,24 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     if (date) params.set('date_wib', date)
     void request<Page>(`${base}?${params}`, session.token, 'GET', undefined, controller.signal)
       .then(result => {
-        if (!result.synthetic_uat) throw new Error('Unexpected profile')
+        if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
         if (!controller.signal.aborted) setResults(result)
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return
         if (failure instanceof ApiError && failure.status === 401) onExpired()
-        else setError('Monitoring simulasi belum dapat dimuat.')
+        else setError('Monitoring belum dapat dimuat.')
       })
     return () => controller.abort()
-  }, [date, level, onExpired, page, reload, session.token, state])
+  }, [date, level, onExpired, page, reload, session.token, session.researchFinalEnabled, state])
 
   async function update(path: string, body: object) {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = await request<{ synthetic_uat: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
-      if (!result.synthetic_uat) throw new Error('Unexpected profile')
-      setNotice(result.state ? `Status simulasi ${result.state}.` : result.created === undefined ? 'Perubahan simulasi tersimpan.' : `${result.created} kejadian simulasi dicatat.`)
+      const result = await request<{ synthetic_uat?: boolean; research_final?: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
+      if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
+      setNotice(result.state ? `Status${session.researchFinalEnabled ? '' : ' simulasi'} ${result.state}.` : result.created === undefined ? 'Perubahan tersimpan.' : `${result.created} kejadian dicatat.`)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()
       else setNotice('Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
@@ -112,8 +112,8 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
   function invalidate() { setResults(null); setError('') }
 
   return <section id="synthetic-monitoring" className="form-section">
-    <h2>Monitoring simulasi UAT</h2>
-    <p>Data sintetis. Hasil ini tidak digunakan untuk perawatan.</p>
+    <h2>{session.researchFinalEnabled ? 'Monitoring penelitian' : 'Monitoring simulasi UAT'}</h2>
+    {!session.researchFinalEnabled && <p>Data sintetis. Hasil ini tidak digunakan untuk perawatan.</p>}
     <label>Tingkat<select value={level} onChange={e => { invalidate(); setPage(1); setLevel(e.target.value) }}><option value="">Semua</option>{levels.map(v => <option key={v}>{v}</option>)}</select></label>
     <label>Status<select value={state} onChange={e => { invalidate(); setPage(1); setState(e.target.value) }}><option value="">Semua</option>{states.map(v => <option key={v}>{v}</option>)}</select></label>
     <label>Tanggal WIB<input type="date" value={date} onChange={e => { invalidate(); setPage(1); setDate(e.target.value) }} /></label>
@@ -122,7 +122,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     {results && !results.clinical_rule_v2 && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
       onClick={() => { void update(base + '/escalations', {}) }}>Periksa eskalasi SLA simulasi</button>}
     {notice && <p role="status">{notice}</p>}
-    {error ? <p role="alert">{error}</p> : !results ? <p>Memuat simulasi…</p> : <>
+    {error ? <p role="alert">{error}</p> : !results ? <p>Memuat monitoring…</p> : <>
       {results.v2_counts && <p>Semua assessment V2 · Hijau {results.v2_counts.HIJAU} · Kuning {results.v2_counts.KUNING} · Merah {results.v2_counts.MERAH}</p>}
       {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
       {results.data.map(row => <article key={row.id}>
@@ -151,18 +151,18 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         {row.acknowledged_at && <p>Konfirmasi {stamp(row.acknowledged_at)} WIB</p>}
         {row.rule_version === 'CLINICAL-VAS-V2' && <>
           {row.deadline_at && <Deadline deadline={row.deadline_at} active={!row.contacted_at} breached={row.sla_breached} />}
-          {row.contacted_at ? <p>Kontak pasien simulasi {stamp(row.contacted_at)} WIB</p> : row.level !== 'HIJAU' &&
-            <button type="button" className="secondary" disabled={busy} onClick={() => { void update(`${base}/${row.id}/contact`, {}) }}>Catat kontak pasien simulasi sekarang</button>}
+          {row.contacted_at ? <p>Kontak pasien {stamp(row.contacted_at)} WIB</p> : row.level !== 'HIJAU' &&
+            <button type="button" className="secondary" disabled={busy} onClick={() => { void update(`${base}/${row.id}/contact`, {}) }}>Catat kontak pasien sekarang</button>}
           {row.manual_repeat_at ? <p>Jadwal ulang manual {stamp(row.manual_repeat_at)} WIB</p> : row.level === 'KUNING' &&
             <RepeatSchedule disabled={busy} onSchedule={dueAt => { void update(`${base}/${row.id}/repeat-schedule`, {due_at: dueAt}) }} />}
         </>}
         {row.rule_version !== 'CLINICAL-VAS-V2' && row.deadline_at && <Deadline deadline={row.deadline_at} active={row.step === 0} breached={row.sla_breached} />}
-        {row.escalated_at && <p>Eskalasi simulasi {stamp(row.escalated_at)} WIB · {row.escalation_reason === 'SLA_EXPIRED_LATE_ACK'
+        {row.escalated_at && <p>Eskalasi {stamp(row.escalated_at)} WIB · {row.escalation_reason === 'SLA_EXPIRED_LATE_ACK'
           ? 'Konfirmasi terlambat' : 'SLA habis sebelum dikonfirmasi'}</p>}
         {row.reassessment && <p>VAS ulang {row.reassessment.vas} mm · {row.reassessment.level}</p>}
         {row.level !== 'HIJAU' && row.step < 3 && <button type="button" className="secondary" disabled={busy}
           onClick={() => { void update(`${base}/${row.id}/follow-up`, { expected_step: row.step }) }}>
-          {['Konfirmasi', 'Catat tindak lanjut simulasi', 'Selesaikan simulasi'][row.step]}
+          {['Konfirmasi', 'Catat tindak lanjut', 'Selesaikan'][row.step]}
         </button>}
       </article>)}
       <button type="button" className="secondary" disabled={page <= 1} onClick={() => { invalidate(); setPage(p => p - 1) }}>Halaman sebelumnya</button>

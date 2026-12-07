@@ -7,7 +7,7 @@ use Symfony\Component\Mime\Email;
 
 final class SyntheticAlertEmail extends Mailable
 {
-    public function __construct(private readonly string $messageId, private readonly ?string $level = null, private readonly ?string $verificationCode = null) {}
+    public function __construct(private readonly string $messageId, private readonly ?string $level = null, private readonly ?string $verificationCode = null, private readonly bool $researchFinal = false, private readonly bool $canReviewDashboard = false) {}
 
     public function build(): self
     {
@@ -26,8 +26,20 @@ final class SyntheticAlertEmail extends Mailable
             ],
         };
 
+        if ($this->researchFinal) {
+            $subject = str_replace('TeleNapas UAT', 'TeleNapas', $subject);
+            $content = str_replace('dalam simulasi TeleNapas', 'pada TeleNapas', $content);
+            if (! $this->canReviewDashboard) {
+                $content = match ($this->level) {
+                    'KUNING' => 'Ada alert kuning pada TeleNapas. Hubungi peneliti penanggung jawab melalui kanal koordinasi resmi tim penelitian dan ikuti prosedur pemantauan yang berlaku.',
+                    'MERAH' => 'Ada alert merah pada TeleNapas. Segera hubungi peneliti penanggung jawab melalui kanal koordinasi resmi tim penelitian dan ikuti prosedur respons prioritas yang berlaku.',
+                    default => $content,
+                };
+            }
+        }
+
         if ($this->verificationCode !== null) {
-            $subject = 'TeleNapas — Verifikasi alamat uji';
+            $subject = $this->researchFinal ? 'TeleNapas — Verifikasi alamat notifikasi' : 'TeleNapas — Verifikasi alamat uji';
             $content = 'Kode verifikasi TeleNapas Anda: '.e($this->verificationCode).'. Berlaku 10 menit.';
         }
 

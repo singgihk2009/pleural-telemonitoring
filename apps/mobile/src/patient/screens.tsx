@@ -196,7 +196,7 @@ function Home() {
         <>
           <Button
             title="Isi VAS"
-            secondary primaryBlueLabel
+            solidBlue
             disabled={day === null || day < 1 || day > 30}
             onPress={() => router.push('/daily')}
           />
@@ -215,21 +215,21 @@ function Home() {
           { name: 'Lapor Kejadian', path: '/event', icon: '03' },
           { name: 'Pesan', path: '/contact', icon: '04' },
         ] as const).map((item) => (
-          <Pressable key={item.path} accessibilityRole="button" onPress={() => router.push(item.path)} style={local.tile}>
-            <Copy style={local.tileNumber}>{item.icon}</Copy>
-            <Copy style={[styles.sectionTitle, item.path === '/event' && { color: '#1565C0', fontWeight: '700' }]}>{item.name}</Copy>
-            <Copy style={{ color: colors.blue }}>Buka →</Copy>
+          <Pressable key={item.path} accessibilityRole="button" accessibilityLabel={item.path === '/event' ? item.name : undefined} onPress={() => router.push(item.path)} style={[local.tile, item.path === '/event' && { backgroundColor: '#1565C0' }]}>
+            <Copy style={[local.tileNumber, item.path === '/event' && { color: 'white' }]}>{item.icon}</Copy>
+            <Copy style={[styles.sectionTitle, item.path === '/event' && { color: 'white', fontWeight: '700' }]}>{item.name}</Copy>
+            <Copy style={{ color: item.path === '/event' ? 'white' : colors.blue }}>Buka →</Copy>
           </Pressable>
         ))}
       </View>
-      {process.env.EXPO_PUBLIC_SYNTHETIC_UAT && <>
+      {(process.env.EXPO_PUBLIC_SYNTHETIC_UAT || process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true') && <>
         <Button title="Kotak masuk pengingat" secondary onPress={() => router.push('/notifications')} />
         <Button title="Hasil Pemantauan" secondary onPress={() => router.push('/feedback')} />
         <Button title="Isi Ulang Skala Sesak" secondary onPress={() => router.push('/repeat')} />
       </>}
       <Button
         title="Isi Kuesioner Health-ITUES"
-        secondary primaryBlueLabel
+        solidBlue
         onPress={() => router.push('/final')}
       />
       <Button
@@ -259,7 +259,7 @@ export function RepeatScreen() {
 }
 export function ContactScreen() {
   const { session } = usePatient();
-  if (!session || !process.env.EXPO_PUBLIC_SYNTHETIC_UAT) {
+  if (!session || (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true')) {
     return <Frame title="Hubungi perawat" step="BANTUAN">
       <Copy>Gunakan kontak tim penelitian yang diberikan saat orientasi.</Copy>
     </Frame>;

@@ -60,7 +60,8 @@ class DailyInstrument
         if (! SyntheticUatPublication::allows($setting->versi, $publication?->approval_reference, array_column($definition['questions'], 'code'))) {
             return null;
         }
-        if (ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($definition['questions'])) {
+        if (ResearchFinal::configured() ? ! ResearchFinal::acceptsDaily($definition['questions'])
+            : ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($definition['questions'])) {
             return null;
         }
         $catalog = SymptomOption::where('pengaturan_id', $setting->id)->get()->keyBy('id');
@@ -72,6 +73,24 @@ class DailyInstrument
                 if (! is_int($option['id']) || ($catalog[$option['id']]->kode_gejala ?? null) !== $question['code']) {
                     return null;
                 }
+            }
+        }
+
+        if (ResearchFinal::configured()) {
+            $questions = array_map(function (array $question) use ($catalog) {
+                $question['options'] = array_map(fn ($option) => [
+                    'value' => $catalog[$option['id']]->jawaban, 'label' => $option['label'],
+                ], $question['options']);
+
+                return $question;
+            }, $definition['questions']);
+            $timestamp = fn ($value) => CarbonImmutable::parse($value, 'UTC')->format('Y-m-d\TH:i:s.v\Z');
+            if (! $publication || ! ResearchFinal::allows('daily', [
+                'version' => $setting->versi, 'schedule' => $definition['schedule'], 'questions' => $questions,
+                'approval_reference' => $publication->approval_reference,
+                'effective_at' => $timestamp($publication->effective_at), 'expires_at' => $timestamp($publication->expires_at),
+            ])) {
+                return null;
             }
         }
 

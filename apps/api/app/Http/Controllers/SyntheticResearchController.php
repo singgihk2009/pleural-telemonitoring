@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Models\Outcome;
@@ -22,6 +23,7 @@ class SyntheticResearchController extends Controller
 {
     public function preview(Request $request, SecurityAudit $audit): JsonResponse
     {
+        abort_if(ResearchFinal::configured(), 404);
         $this->authorizeResearch();
         $contract = SyntheticResearchData::decode(file_get_contents(resource_path('instruments/health-itues-response-v1.json')));
         $page = SyntheticResearchData::responses()->where('r.version', $contract['instrument_version'])
@@ -94,7 +96,7 @@ class SyntheticResearchController extends Controller
         }, 3);
 
         return response()->json([
-            'synthetic_uat' => true,
+            ...ResearchFinal::responseProfile(),
             'data' => SyntheticResearchData::outcome(SyntheticResearchData::outcomes()->where('p.kode', $data['participant_code'])->first()),
         ], 201)->header('Cache-Control', 'no-store, private');
     }
@@ -105,20 +107,20 @@ class SyntheticResearchController extends Controller
         abort_unless(isset(SyntheticResearchData::COLUMNS[$dataset]), 404);
         $audit->record($request, 'synthetic_research.export_requested', 'AUTHORIZED', $dataset, 'research_export');
 
-        return ResearchCsv::download('telenapas-synthetic-'.$dataset.'.csv', SyntheticResearchData::COLUMNS[$dataset],
+        return ResearchCsv::download((ResearchFinal::configured() ? 'telenapas-' : 'telenapas-synthetic-').$dataset.'.csv', SyntheticResearchData::COLUMNS[$dataset],
             $research->rows($dataset));
     }
 
     private function authorizeResearch(): void
     {
-        abort_unless(SyntheticUatPublication::isIsolated(), 404);
+        abort_unless(SyntheticUatPublication::isIsolated() || ResearchFinal::active(), 404);
         Gate::authorize('create', Participant::class);
     }
 
     private function page($page, callable $map): JsonResponse
     {
         return response()->json([
-            'synthetic_uat' => true,
+            ...ResearchFinal::responseProfile(),
             'data' => $page->getCollection()->map($map)->all(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()],
         ])->header('Cache-Control', 'no-store, private');

@@ -2,6 +2,7 @@
 
 namespace App\Monitoring;
 
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Models\DailyEntry;
 use App\Models\Participant;
@@ -16,13 +17,21 @@ final class SyntheticMonitoring
 {
     public static function enabled(): bool
     {
-        return config('assessment.synthetic_monitoring') === true && SyntheticUatPublication::isIsolated();
+        return ResearchFinal::active() || (config('assessment.synthetic_monitoring') === true && SyntheticUatPublication::isIsolated());
     }
 
     public static function isSynthetic(Participant $participant): bool
     {
         return str_starts_with($participant->kode, 'SYN-UAT-') && $participant->versi_consent === 'SYNTHETIC-UAT'
             && $participant->kelompok === 'INTERVENSI';
+    }
+
+    public static function supports(Participant $participant): bool
+    {
+        return ResearchFinal::configured()
+            ? ResearchFinal::enabled() && $participant->kelompok === 'INTERVENSI'
+                && ! str_starts_with(strtoupper($participant->versi_consent), 'SYNTHETIC-UAT')
+            : self::isSynthetic($participant);
     }
 
     public static function pendingRepeat(string $participant): ?object
@@ -41,7 +50,7 @@ final class SyntheticMonitoring
 
     public function observe(DailyEntry $entry, Participant $participant, ResearchSetting $setting): void
     {
-        if (! self::enabled() || ! self::isSynthetic($participant)) {
+        if (! self::enabled() || ! self::supports($participant)) {
             return;
         }
         if (ClinicalRuleV2::enabled()) {

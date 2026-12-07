@@ -39,6 +39,7 @@ describe.each([
   beforeEach(() => {
     const env = { ...process.env };
     delete env.EXPO_PUBLIC_RESEARCH_PILOT;
+    delete env.EXPO_PUBLIC_RESEARCH_FINAL;
     delete env.EXPO_PUBLIC_API_BASE_URL;
     delete env.EXPO_PUBLIC_SYNTHETIC_UAT;
     if (synthetic) env.EXPO_PUBLIC_SYNTHETIC_UAT = 'remote';

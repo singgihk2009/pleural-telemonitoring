@@ -45,3 +45,15 @@ test('shows redacted failure and SMTP acceptance without implying acknowledgment
   expect(screen.getByText(/Diterima SMTP, status baca tidak diketahui/)).toBeTruthy()
   expect(screen.getByRole('button', {name: 'Konfirmasi'})).toBeTruthy()
 })
+
+test('Final monitoring accepts the Final marker and presents research copy', async () => {
+  vi.mocked(request).mockResolvedValue({
+    research_final: true, clinical_rule_v2: true, meta: { current_page: 1, last_page: 1 },
+    data: [{ id: 'CASE', level: 'MERAH', step: 0, state: 'BARU', participant_code: 'A/2026/001',
+      date_wib: '2026-12-07', rules: ['ABSOLUTE_VAS'], rule_version: 'CLINICAL-VAS-V2' }],
+  })
+  render(<SyntheticMonitoring session={{ token: 'fixture', expiresAt: '2099-01-01', researchFinalEnabled: true }} onExpired={vi.fn()} />)
+  expect(await screen.findByText('A/2026/001 · MERAH · BARU')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Monitoring penelitian' })).toBeTruthy()
+  expect(screen.queryByText(/simulasi|sintetis|\bUAT\b/i)).toBeNull()
+})

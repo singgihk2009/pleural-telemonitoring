@@ -2,10 +2,16 @@
 
 namespace App\Notifications;
 
+use App\Assessment\ResearchFinal;
+
 final class NotificationChannels
 {
     public static function enabled(string $channel): bool
     {
+        if (ResearchFinal::configured() && in_array($channel, ['whatsapp', 'fcm'], true)) {
+            return false;
+        }
+
         return config('telenapas_notifications.'.$channel) === true;
     }
 

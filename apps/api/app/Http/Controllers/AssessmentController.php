@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
+use App\Assessment\ResearchFinal;
 use App\Auth\ParticipantAccess;
 use App\Auth\SecurityAudit;
 use App\Models\DailyEntry;
@@ -227,7 +228,7 @@ class AssessmentController extends Controller
             : null;
 
         return ['id' => $entry->id,
-            ...($result ? ['clinical_result' => ['level' => $result->level, 'rule_version' => $result->rule_version, 'synthetic_uat' => true]] : []), 'date_wib' => $entry->tanggal_wib->toDateString(), 'study_day' => $entry->hari_ke,
+            ...($result ? ['clinical_result' => ['level' => $result->level, 'rule_version' => $result->rule_version, ...ResearchFinal::responseProfile()]] : []), 'date_wib' => $entry->tanggal_wib->toDateString(), 'study_day' => $entry->hari_ke,
             ...($includeCalendar ? ['calendar_policy' => $entry->tanggal_tindakan === null ? DailyCalendar::DISCHARGE : DailyCalendar::PROCEDURE] : []),
             'vas_mm' => $entry->vas_mm, 'type' => $entry->tipe, 'filled_by' => $entry->diisi_oleh,
             'received_at' => $entry->diterima_server_pada->toISOString(),

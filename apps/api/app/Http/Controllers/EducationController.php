@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Education\EducationCatalog;
@@ -146,6 +147,10 @@ class EducationController extends Controller
                 }
                 $this->catalog->validateLinks($snapshot['references'], publishing: true);
                 $snapshot['approval_reference'] = $data['approval_reference'];
+                if (ResearchFinal::configured()) {
+                    abort_unless(in_array($code, ['EDU-01', 'EDU-02'], true)
+                        && ResearchFinal::allows($code, $this->catalog->publicationPayload($snapshot, $code)), 403);
+                }
             }
             $version = $this->catalog->append($topic, $snapshot, $status, $actor);
             $audit->record($request, $publishing ? 'education.published' : 'education.archived', 'SUCCESS', $code, 'education_topic');

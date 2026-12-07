@@ -2,6 +2,7 @@
 
 namespace App\Monitoring;
 
+use App\Assessment\ResearchFinal;
 use InvalidArgumentException;
 
 final class ClinicalRuleV2
@@ -29,6 +30,6 @@ final class ClinicalRuleV2
 
     public static function enabled(): bool
     {
-        return config('assessment.synthetic_clinical_v2') === true && SyntheticMonitoring::enabled();
+        return (ResearchFinal::configured() || config('assessment.synthetic_clinical_v2') === true) && SyntheticMonitoring::enabled();
     }
 }

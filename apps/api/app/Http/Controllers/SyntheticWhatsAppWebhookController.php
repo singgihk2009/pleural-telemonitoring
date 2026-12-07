@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchFinal;
 use App\Models\AuditLog;
 use App\Monitoring\ClinicalRuleV2;
 use Carbon\CarbonImmutable;
@@ -89,7 +90,7 @@ final class SyntheticWhatsAppWebhookController extends Controller
 
     private function isolate(): void
     {
-        abort_unless(ClinicalRuleV2::enabled() && config('whatsapp.webhook.enabled') === true
+        abort_unless(! ResearchFinal::configured() && ClinicalRuleV2::enabled() && config('whatsapp.webhook.enabled') === true
             && is_string(config('whatsapp.cloud.phone_id')) && ctype_digit(config('whatsapp.cloud.phone_id')), 404);
     }
 }

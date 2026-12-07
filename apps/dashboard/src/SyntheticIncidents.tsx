@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ApiError, request, type Session } from './api'
+import { matchesResearchProfile, ApiError, request, type Session } from './api'
 
 const kinds: Record<string, string> = { IGD: 'Kunjungan IGD', RAWAT_INAP: 'Rawat inap', TINDAKAN_ULANG: 'Tindakan ulang' }
 type Page = {
-  synthetic_uat: boolean
+  synthetic_uat?: boolean; research_final?: boolean
   data: { submission_id: string; participant_code: string; kind: string; date_wib: string; place: string; reason: string }[]
   meta: { last_page: number }
 }
@@ -16,7 +16,7 @@ export function SyntheticIncidents({ session, onExpired }: { session: Session; o
     const controller = new AbortController()
     void request<Page>(`/research/synthetic-communication/incidents?page=${page}`, session.token, 'GET', undefined, controller.signal)
       .then(result => {
-        if (!result.synthetic_uat) throw new Error('Unexpected profile')
+        if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
         if (!controller.signal.aborted) { setResults(result); setFailed(false) }
       })
       .catch((failure: unknown) => {
@@ -25,10 +25,10 @@ export function SyntheticIncidents({ session, onExpired }: { session: Session; o
         else setFailed(true)
       })
     return () => controller.abort()
-  }, [session.token, onExpired, page, reload])
+  }, [session.token, session.researchFinalEnabled, onExpired, page, reload])
   return <section className="form-section">
-    <h2>Laporan kejadian UAT</h2>
-    <p>Data sintetis untuk review peneliti.</p>
+    <h2>{session.researchFinalEnabled ? 'Laporan kejadian' : 'Laporan kejadian UAT'}</h2>
+    {!session.researchFinalEnabled && <p>Data sintetis untuk review peneliti.</p>}
     {failed ? <p role="alert">Laporan belum dapat dimuat.</p> : !results ? <p>Memuat laporan…</p>
       : results.data.length === 0 && <p>Belum ada laporan.</p>}
     {!failed && results?.data.map(row => <article key={row.submission_id}>

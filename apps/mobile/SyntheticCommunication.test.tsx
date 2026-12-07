@@ -4,6 +4,7 @@ import { Linking, Platform } from 'react-native';
 import { PatientContext, type Context } from './src/patient/context';
 import { ContactDirectory, IncidentReports } from './src/patient/SyntheticCommunication';
 import { NotificationInbox, reconcileLocal } from './src/patient/Reminders';
+import { clinicalResult } from './src/patient/assessment';
 
 jest.mock('@react-native-community/datetimepicker', () => ({ DateTimePickerAndroid: { open: jest.fn() } }));
 
@@ -79,6 +80,38 @@ test('inbox marks a reminder read before navigating to the named screen', async 
   await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/final'));
   expect(api).toHaveBeenLastCalledWith(`/patient/synthetic-communication/inbox/${id}/read`, {});
   expect(screen.getByText(/Dibaca · Tersedia/)).toBeTruthy();
+});
+
+test('Final Day 30 inbox checks profile and schedules one neutral local reminder', async () => {
+  const env = jest.replaceProperty(process, 'env', { ...process.env, EXPO_PUBLIC_RESEARCH_FINAL: 'true' });
+  try {
+    mockPush.mockClear();
+    const receipt = { research_final: true, rule_version: 'CLINICAL-VAS-V2', level: 'MERAH' };
+    expect(clinicalResult(receipt)).toEqual(receipt);
+    expect(clinicalResult({ ...receipt, synthetic_uat: true })).toBeUndefined();
+    const plan = { id: 'c'.repeat(64), kind: 'HEALTH_ITUES' as const, due_at: new Date(Date.now() + 3600000).toISOString() };
+    const notification = { identifier: plan.id, content: { data: { source: 'telenapas-synthetic-uat' } } };
+    const native = {
+      SchedulableTriggerInputTypes: { DATE: 'date' },
+      getAllScheduledNotificationsAsync: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([notification]),
+      scheduleNotificationAsync: jest.fn().mockResolvedValue(plan.id),
+      cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+    };
+    const device = native as unknown as Parameters<typeof reconcileLocal>[0];
+    await reconcileLocal(device, [plan, plan], () => true);
+    await reconcileLocal(device, [plan], () => true);
+    expect(native.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(native.scheduleNotificationAsync.mock.calls[0][0].content.title).toBe('TeleNapas');
+
+    const readAt = new Date().toISOString();
+    const api = jest.fn().mockResolvedValueOnce({ research_final: true, data: [{ ...plan, read_at: null,
+      delivery_status: 'IN_APP_AVAILABLE' }], schedule: [], meta: { last_page: 1 } })
+      .mockResolvedValueOnce({ research_final: true, data: { id: plan.id, read_at: readAt } });
+    await mount(api, <NotificationInbox />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Buka Penilaian akhir Health-ITUES' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/final'));
+    expect(api).toHaveBeenLastCalledWith(`/patient/synthetic-communication/inbox/${plan.id}/read`, {});
+  } finally { env.restore(); }
 });
 
 test('local plans deduplicate existing alarms and cancel only app-owned stale alarms', async () => {

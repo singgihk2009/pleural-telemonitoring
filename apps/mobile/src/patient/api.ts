@@ -31,6 +31,7 @@ export async function request<T>(path: string, token?: string, body?: object): P
       credentials: 'omit',
       headers: {
         Accept: 'application/json',
+        ...(process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? { 'X-TeleNapas-Mode': 'research-final' } : {}),
         ...(process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true' ? { 'X-TeleNapas-Mode': 'research-pilot' } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -74,4 +75,12 @@ export function studyDay(anchor: string | null | undefined, now = new Date()): n
     return null;
   const wib = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
   return Math.floor((Date.parse(`${wib}T00:00:00Z`) - instant) / 86400000);
+}
+
+export type ResearchProfileMarker = { synthetic_uat?: boolean; research_final?: boolean };
+
+export function matchesResearchProfile(marker: ResearchProfileMarker): boolean {
+  return process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true'
+    ? marker.research_final === true && marker.synthetic_uat === undefined
+    : marker.synthetic_uat === true && marker.research_final === undefined;
 }

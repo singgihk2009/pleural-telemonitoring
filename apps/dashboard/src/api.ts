@@ -35,7 +35,7 @@ export type Results = {
     last_page: number
   }
 }
-export type Session = { token: string; expiresAt: string; syntheticProfileEnabled?: boolean; staffDirectoryOnly?: boolean }
+export type Session = { token: string; expiresAt: string; syntheticProfileEnabled?: boolean; researchFinalEnabled?: boolean; staffDirectoryOnly?: boolean }
 export class ApiError extends Error {
   status: number
   fields: Record<string, string[]>
@@ -99,4 +99,10 @@ export async function downloadResearchCsv(dataset: string, token: string, mode: 
   link.download = `telenapas-${mode === 'pilot' ? 'research' : 'synthetic'}-${dataset}.csv`
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function matchesResearchProfile(marker: { synthetic_uat?: boolean; research_final?: boolean }, researchFinal: boolean | undefined): boolean {
+  return researchFinal
+    ? marker.research_final === true && marker.synthetic_uat === undefined
+    : marker.synthetic_uat === true && marker.research_final === undefined
 }

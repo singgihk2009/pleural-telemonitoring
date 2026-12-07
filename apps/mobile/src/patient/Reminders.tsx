@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 import { router, usePathname } from 'expo-router';
-import { ApiError } from './api';
+import { ApiError, matchesResearchProfile } from './api';
 import { usePatient } from './context';
 import { communicationPath } from './SyntheticCommunication';
 import { exclusive } from './offline/core';
@@ -12,14 +12,14 @@ const routes = { DAILY: '/daily', VAS_REPEAT: '/repeat', HEALTH_ITUES: '/final' 
 const labels = { DAILY: 'Asesmen harian', VAS_REPEAT: 'VAS ulang', HEALTH_ITUES: 'Penilaian akhir Health-ITUES' };
 type Kind = keyof typeof labels;
 type Plan = { id: string; kind: Kind; due_at: string };
-type Inbox = { synthetic_uat: boolean; data: (Plan & { read_at: string | null; delivery_status: string })[];
+type Inbox = { synthetic_uat?: boolean; research_final?: boolean; data: (Plan & { read_at: string | null; delivery_status: string })[];
   schedule: Plan[]; meta: { last_page: number } };
 const reminder = createContext<{ enable(): Promise<void>; refresh(): void; state: string } | null>(null);
 const isKind = (kind: unknown): kind is Kind => typeof kind === 'string' && Object.hasOwn(routes, kind);
 type NativeNotifications = typeof import('expo-notifications');
 const native = () => require('expo-notifications') as NativeNotifications;
 const channel = (notifications: NativeNotifications) => notifications.setNotificationChannelAsync(source, {
-  name: 'Pengingat TeleNapas UAT', importance: notifications.AndroidImportance.DEFAULT,
+  name: process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'Pengingat TeleNapas' : 'Pengingat TeleNapas UAT', importance: notifications.AndroidImportance.DEFAULT,
   lockscreenVisibility: notifications.AndroidNotificationVisibility.PRIVATE,
 });
 
@@ -32,15 +32,17 @@ export async function reconcileLocal(notifications: NativeNotifications, plan: P
     if (!active()) return;
     if (!keys.has(item.identifier)) await notifications.cancelScheduledNotificationAsync(item.identifier);
   }
+  const scheduled = new Set(ours.map(item => item.identifier));
   for (const item of future) {
     if (!active()) return;
-    if (ours.some(existing => existing.identifier === item.id)) continue;
+    if (scheduled.has(item.id)) continue;
     await notifications.scheduleNotificationAsync({
       identifier: item.id,
-      content: { title: 'TeleNapas · UAT', body: 'Buka aplikasi untuk melihat pengingat simulasi.',
+      content: { title: process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'TeleNapas' : 'TeleNapas · UAT', body: 'Buka aplikasi untuk melihat pengingat.',
         data: { source, kind: item.kind }, sound: false },
       trigger: { type: notifications.SchedulableTriggerInputTypes.DATE, date: new Date(item.due_at), channelId: source },
     });
+    scheduled.add(item.id);
   }
 }
 
@@ -56,7 +58,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   useEffect(() => { current.current = token; }, [token]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !ready) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !ready) return;
     const switched = owner.current !== undefined && owner.current !== token;
     const clear = !token || switched;
     owner.current = token;
@@ -68,7 +70,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   }, [ready, token]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !token || !acknowledged) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !token || !acknowledged) return;
     let active = true;
     let subscription: ReturnType<NativeNotifications['addNotificationResponseReceivedListener']> | null = null;
     const appState = AppState.addEventListener('change', status => {
@@ -100,7 +102,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   }, [api, token, acknowledged]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !token || !acknowledged || offline) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !token || !acknowledged || offline) return;
     let active = true;
     void exclusive(source, async () => {
       if (!active) return;
@@ -112,7 +114,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
         return;
       }
       const result = await api<Inbox>(communicationPath + '/inbox', {});
-      if (!result.synthetic_uat) throw new Error('Unexpected profile');
+      if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
       await reconcileLocal(notifications, result.schedule, () => active && current.current === token);
       if (active) setState(result.schedule.length
         ? 'Pengingat diminta. Periksa pengaturan pemberitahuan ponsel.'
@@ -129,7 +131,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
 
   async function enable() {
     try {
-      if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android') throw new Error('Unavailable profile');
+      if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android') throw new Error('Unavailable profile');
       const notifications = native();
       await channel(notifications);
       const permission = await notifications.requestPermissionsAsync();
@@ -139,7 +141,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
       }
       setRefresh(n => n + 1);
     } catch {
-      setState('Pengingat perangkat tidak tersedia. Pasang APK UAT yang telah dibangun ulang.');
+      setState('Pengingat perangkat tidak tersedia. Hubungi tim penelitian.');
     }
   }
 
@@ -157,7 +159,7 @@ export function NotificationInbox() {
   useEffect(() => {
     let active = true;
     void api<Inbox>(communicationPath + `/inbox?page=${page}`, {}).then(result => {
-      if (!result.synthetic_uat) throw new Error('Unexpected profile');
+      if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
       if (active) { setData(result); setError(''); }
     }).catch(() => { if (active) setError('Kotak masuk belum dapat dimuat.'); });
     return () => { active = false; };
@@ -167,9 +169,9 @@ export function NotificationInbox() {
     setBusy(true);
     try {
       if (!item.read_at) {
-        const saved = await api<{ synthetic_uat: boolean; data: { id: string; read_at: string } }>(
+        const saved = await api<{ synthetic_uat?: boolean; research_final?: boolean; data: { id: string; read_at: string } }>(
           communicationPath + `/inbox/${encodeURIComponent(item.id)}/read`, {});
-        if (!saved.synthetic_uat || saved.data?.id !== item.id || !Number.isFinite(Date.parse(saved.data.read_at))) {
+        if (!matchesResearchProfile(saved) || saved.data?.id !== item.id || !Number.isFinite(Date.parse(saved.data.read_at))) {
           throw new Error('Unverified read receipt');
         }
         setData(current => current ? { ...current, data: current.data.map(row => row.id === item.id
@@ -184,7 +186,7 @@ export function NotificationInbox() {
   }
 
   return <Frame title="Kotak masuk pengingat" help={false}>
-    <Notice>Pengingat uji tersedia di sini. Pemberitahuan di luar aplikasi belum dipastikan.</Notice>
+    <Notice>{process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'Pengingat tersedia di sini.' : 'Pengingat uji tersedia di sini. Pemberitahuan di luar aplikasi belum dipastikan.'}</Notice>
     {local && <Card>
       <Copy>{local.state}</Copy>
       <Button title="Izinkan pengingat perangkat" onPress={() => { void local.enable(); }} />

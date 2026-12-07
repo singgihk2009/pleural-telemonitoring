@@ -4,6 +4,8 @@ namespace App\Communication;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
+use App\Assessment\HealthItuesCollection;
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Models\Participant;
 use App\Monitoring\SyntheticMonitoring;
@@ -14,7 +16,7 @@ final class SyntheticCommunication
 {
     public static function enabled(): bool
     {
-        return config('communication.synthetic_enabled') === true && SyntheticUatPublication::isIsolated();
+        return ResearchFinal::active() || (config('communication.synthetic_enabled') === true && SyntheticUatPublication::isIsolated());
     }
 
     public function candidates(Participant $patient, DailyInstrument $instruments, CarbonImmutable $now): array
@@ -42,7 +44,7 @@ final class SyntheticCommunication
                 }
             }
         }
-        if ($day !== null && $day >= 0 && $day <= 30 && config('health_itues.collection_enabled') === true
+        if ($day !== null && $day >= 0 && $day <= 30 && HealthItuesCollection::remindersEnabled()
             && ! DB::table('health_itues_responses')->where('responden_id', $patient->id)->exists()) {
             $due = $now->addDays(30 - $day)->setTime(8, 0);
             $add('HEALTH_ITUES', $due->toDateString(), $due);

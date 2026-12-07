@@ -149,6 +149,7 @@ class SyntheticCommunicationTest extends TestCase
                 'date_wib' => '2026-12-01', 'rule_version' => 'SYNTHETIC-MONITORING-V1', 'rules' => '[]',
                 'created_at' => '2026-12-01 00:00:00', 'deadline_at' => '2026-12-01 02:00:00', 'repeat_at' => '2026-12-01 04:00:00']);
             $inbox = $this->callApi($patient, 'POST', $api.'/inbox')->assertOk()->assertJsonCount(2, 'data')
+                ->assertJsonPath('synthetic_uat', true)->assertJsonMissingPath('research_final')
                 ->assertJsonPath('schedule.0.kind', 'VAS_REPEAT')->json('data');
             $items = collect($inbox)->keyBy('kind');
             $this->assertSame(['DAILY', 'HEALTH_ITUES'], $items->keys()->sort()->values()->all());

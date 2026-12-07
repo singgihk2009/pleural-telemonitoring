@@ -44,7 +44,12 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
   function changed(){setReview(null);setConfirmed(false);setError('')}
   function prepare(){
     if(!index||uncertain||pending.current)return
-    try{const packet=parsePacket(raw);if(!isReviewOnlyVersion(packet.definition.version))publicationInput(packet,reference,effective,expires,index.current_version);setReview({packet,expected:index.current_version});setConfirmed(false);setError('')}
+    try{
+      const packet=parsePacket(raw)
+      if(session.researchFinalEnabled&&isSyntheticUatVersion(packet.definition.version))throw new Error('Paket ini tidak berlaku untuk penelitian.')
+      if(!isReviewOnlyVersion(packet.definition.version))publicationInput(packet,reference,effective,expires,index.current_version)
+      setReview({packet,expected:index.current_version});setConfirmed(false);setError('')
+    }
     catch(e){setReview(null);setError((e as Error).message)}
   }
   async function publish(){
@@ -85,7 +90,9 @@ export function InstrumentReview({session,onExpired,onClose,onLogout}:{session:S
           <p role="status">{reviewOnly?'DO-NOT-PUBLISH · Hanya untuk review':review?'Siap ditinjau untuk publikasi eksplisit':receipt?'Versi tercatat; lihat tanda terima server':'Menunggu kelengkapan/persetujuan'}</p>
           <p>Periksa keputusan peneliti, sumber setiap pertanyaan dan persetujuan versi sebelum publikasi. Paket DO-NOT-PUBLISH dapat ditinjau di sini.</p>
           <p>Delapan pertanyaan tampil dan opsional. Q04 dapat dijawab oleh pasien atau keluarga, termasuk dari pengamatan keluarga sendiri.</p>
-          <p>Proposal asli belum tersedia. Health-ITUES, delta VAS, klasifikasi, pengingat dan notifikasi tidak termasuk publikasi ini. Gunakan matriks docs/research/instrument-traceability-pr15.md untuk review peneliti.</p>
+          {session.researchFinalEnabled
+            ? <p>Gunakan paket yang cocok dengan catatan persetujuan peneliti dan referensi arsipnya.</p>
+            : <p>Proposal asli belum tersedia. Health-ITUES, delta VAS, klasifikasi, pengingat dan notifikasi tidak termasuk publikasi ini. Gunakan matriks docs/research/instrument-traceability-pr15.md untuk review peneliti.</p>}
         </section>
         <fieldset disabled={busy||uncertain}><legend>Paket definisi yang sudah ditinjau</legend>
           <p>Tidak ada katalog atau referensi persetujuan bawaan. JSON berisi definition dan evidence, sesuai format dokumentasi. Sumber wajib mencakup instrumen, VAS, jadwal, validasi, setiap pertanyaan, status wajib dan setiap pilihan.</p>

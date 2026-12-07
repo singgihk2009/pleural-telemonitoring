@@ -1,3 +1,4 @@
+import { matchesResearchProfile } from './api';
 import { useEffect, useRef, useState } from 'react';
 import { usePatient } from './context';
 import { VasControl } from './VasControl';
@@ -26,8 +27,8 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
   }, []);
   useEffect(() => {
     let active = true;
-    void api<{ synthetic_uat: boolean; data: Status }>('/patient/synthetic-monitoring').then(response => {
-      if (!response.synthetic_uat) throw new Error('Unexpected monitoring profile');
+    void api<{ synthetic_uat?: boolean; research_final?: boolean; data: Status }>('/patient/synthetic-monitoring').then(response => {
+      if (!matchesResearchProfile(response)) throw new Error('Unexpected monitoring profile');
       if (active) { setStatus(response.data); setError(''); }
     }).catch(() => {
       if (active) setError('Hasil pemantauan belum dapat dimuat.');
@@ -43,9 +44,9 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
     setPending(body);
     setError('');
     try {
-      const result = await api<{ synthetic_uat: boolean; data: Receipt; replayed: boolean }>(
+      const result = await api<{ synthetic_uat?: boolean; research_final?: boolean; data: Receipt; replayed: boolean }>(
         `/patient/synthetic-monitoring/${body.id}/repeat`, { submission_id: body.id, vas: body.vas });
-      if (result.synthetic_uat !== true || typeof result.replayed !== 'boolean' || result.data.kind !== 'ULANG'
+      if (!matchesResearchProfile(result) || typeof result.replayed !== 'boolean' || result.data.kind !== 'ULANG'
         || result.data.case_id !== body.id || result.data.submission_id !== body.id || result.data.vas !== body.vas) {
         throw new Error('Invalid UAT receipt');
       }
@@ -59,7 +60,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
   }
   const finding = repeat ? receipt ?? (!status?.repeat ? status?.reassessment : null) : status?.latest;
   return <Frame title={repeat ? 'Isi Ulang Skala Sesak' : 'Hasil Pemantauan'} help={false}>
-    <Notice>Simulasi pengujian. Hasil ini tidak digunakan untuk keputusan perawatan.</Notice>
+    {process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true' && <Notice>Simulasi pengujian. Hasil ini tidak digunakan untuk keputusan perawatan.</Notice>}
     {loading && <Copy>Memuat hasil pemantauan…</Copy>}
     {error && <Notice>{error}</Notice>}
     {finding && <Card>
@@ -67,7 +68,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
       <Copy>VAS {finding.vas ?? '—'} mm · Delta {finding.delta ?? '—'} mm</Copy>
       <Copy>Versi aturan {finding.rule_version}</Copy>
     </Card>}
-    {!repeat && status && !finding && <Copy>Belum ada hasil simulasi dari isian harian.</Copy>}
+    {!repeat && status && !finding && <Copy>Belum ada hasil dari isian harian.</Copy>}
     {repeat && status && !status.repeat && !finding && <Copy>Belum ada jadwal VAS ulang.</Copy>}
     {repeat && !receipt && status?.repeat && <Card>
       <Copy>Jadwal {new Date(status.repeat.due_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</Copy>
@@ -77,7 +78,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
         <Button title={pending ? 'Kirim ulang VAS yang sama' : 'Kirim VAS ulang'} disabled={vas === null || busy || offline} onPress={() => { void submit(); }} />
       </> : <Copy>Pengisian tersedia setelah jadwal ini.</Copy>}
     </Card>}
-    {!busy && !loading && <Button title="Muat ulang status simulasi" secondary onPress={() => {
+    {!busy && !loading && <Button title="Muat ulang status" secondary onPress={() => {
       setLoading(true);
       setReload(n => n + 1);
     }} />}
