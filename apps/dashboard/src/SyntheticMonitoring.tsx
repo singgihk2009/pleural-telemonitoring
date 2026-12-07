@@ -16,7 +16,7 @@ type Row = {
   escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
 }
-type Page = { synthetic_uat?: boolean; research_final?: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
+type Page = { synthetic_uat?: boolean; research_final?: boolean; clinical_rule_v2?: boolean; has_assignments?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
 const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
 const base = '/research/synthetic-monitoring'
 
@@ -75,6 +75,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const monitoringOnly = session.monitoringOnly
   useEffect(() => {
     const controller = new AbortController()
     const params = new URLSearchParams({ page: String(page) })
@@ -88,11 +89,12 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return
-        if (failure instanceof ApiError && failure.status === 401) onExpired()
+        setResults(null)
+        if (failure instanceof ApiError && (failure.status === 401 || (monitoringOnly && failure.status === 403))) onExpired()
         else setError('Monitoring belum dapat dimuat.')
       })
     return () => controller.abort()
-  }, [date, level, onExpired, page, reload, session.token, session.researchFinalEnabled, state])
+  }, [date, level, monitoringOnly, onExpired, page, reload, session.token, session.researchFinalEnabled, state])
 
   async function update(path: string, body: object) {
     if (busy) return
@@ -102,8 +104,10 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
       if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
       setNotice(result.state ? `Status${session.researchFinalEnabled ? '' : ' simulasi'} ${result.state}.` : result.created === undefined ? 'Perubahan tersimpan.' : `${result.created} kejadian dicatat.`)
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 401) onExpired()
-      else setNotice('Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
+      if (failure instanceof ApiError && (failure.status === 401 || (monitoringOnly && failure.status === 403))) onExpired()
+      else setNotice(session.researchFinalEnabled
+        ? 'Perubahan belum terverifikasi. Periksa status terbaru.'
+        : 'Perubahan belum terverifikasi. Periksa status terbaru. Simulasi absensi dibuka pukul 09.00 WIB.')
     } finally {
       invalidate()
       setReload(n => n + 1); setBusy(false)
@@ -118,13 +122,14 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     <label>Status<select value={state} onChange={e => { invalidate(); setPage(1); setState(e.target.value) }}><option value="">Semua</option>{states.map(v => <option key={v}>{v}</option>)}</select></label>
     <label>Tanggal WIB<input type="date" value={date} onChange={e => { invalidate(); setPage(1); setDate(e.target.value) }} /></label>
     <button type="button" className="secondary" disabled={busy} onClick={() => { invalidate(); setReload(n => n + 1) }}>Muat ulang</button>
-    {results && !results.clinical_rule_v2 && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
-    {results && !results.clinical_rule_v2 && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
+    {!session.researchFinalEnabled && results && !results.clinical_rule_v2 && <button type="button" className="secondary" disabled={busy} onClick={() => { void update(base + '/missed', {}) }}>Simulasikan absensi</button>}
+    {!session.researchFinalEnabled && results && !results.clinical_rule_v2 && import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <button type="button" className="secondary" disabled={busy}
       onClick={() => { void update(base + '/escalations', {}) }}>Periksa eskalasi SLA simulasi</button>}
     {notice && <p role="status">{notice}</p>}
     {error ? <p role="alert">{error}</p> : !results ? <p>Memuat monitoring…</p> : <>
-      {results.v2_counts && <p>Semua assessment V2 · Hijau {results.v2_counts.HIJAU} · Kuning {results.v2_counts.KUNING} · Merah {results.v2_counts.MERAH}</p>}
-      {results.data.length === 0 && <p>Belum ada kasus yang cocok.</p>}
+      {results.v2_counts && <p>{monitoringOnly ? 'Kasus dalam penugasan' : 'Semua assessment V2'} · Hijau {results.v2_counts.HIJAU} · Kuning {results.v2_counts.KUNING} · Merah {results.v2_counts.MERAH}</p>}
+      {results.data.length === 0 && <p>{monitoringOnly && results.has_assignments === false
+        ? 'Belum ada peserta dalam penugasan Anda.' : 'Belum ada kasus yang cocok.'}</p>}
       {results.data.map(row => <article key={row.id}>
         <h3>{row.participant_code} · {row.level} · {row.state}</h3>
         <p>{row.date_wib} WIB · {row.rule_version} · {row.instrument_version ?? 'Absensi'}</p>
@@ -132,7 +137,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         {row.evaluated_at && <p>Hari {row.study_day ?? '—'} · Evaluasi {stamp(row.evaluated_at)} WIB</p>}
         {!!row.answers?.length && <ul>{row.answers.map(answer => <li key={answer.code}>{answer.code}: {answer.value}</li>)}</ul>}
         {row.rules.length > 0 && <p>{row.rules.join(', ')}</p>}
-        {row.email_deliveries && row.level !== 'HIJAU' && <div>
+        {!monitoringOnly && row.email_deliveries && row.level !== 'HIJAU' && <div>
           <p>Email · {row.email_deliveries.length ? 'Status pengiriman' : 'Tidak ada pengiriman tercatat'}</p>
           {row.email_recipient_summary && <RecipientStatus summary={row.email_recipient_summary} />}
           <ul>{row.email_deliveries.map(delivery => <li key={delivery.id}>

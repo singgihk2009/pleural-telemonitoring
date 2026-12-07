@@ -4,14 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\ResearchFinal;
+use App\Auth\ParticipantAccess;
 use App\Auth\SecurityAudit;
 use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
 use App\Models\PatientCredential;
+use App\Models\StaffUser;
 use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\RuleSet;
 use App\Monitoring\SyntheticMonitoring;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -24,7 +27,8 @@ class SyntheticMonitoringController extends Controller
 
     public function dashboard(Request $request, SecurityAudit $audit): JsonResponse
     {
-        $this->researcher();
+        $nurse = $this->authorizeMonitoring($request->user());
+        $assignments = $nurse ? $this->nurseParticipants($request->user()) : null;
         $filters = $request->validate([
             'level' => ['sometimes', 'in:'.implode(',', RuleSet::LEVELS)],
             'state' => ['sometimes', 'in:'.implode(',', self::STATES)],
@@ -34,6 +38,10 @@ class SyntheticMonitoringController extends Controller
             ->select('c.*', 'p.kode as code')
             ->selectRaw('COALESCE((SELECT MAX(step) FROM synthetic_monitoring_events WHERE case_id = c.id), 0) AS step')
             ->selectRaw('(SELECT MIN(created_at) FROM synthetic_monitoring_events WHERE case_id = c.id) AS acknowledged_at');
+        if ($assignments) {
+            $query->whereIn('c.participant_id', $assignments)
+                ->where('c.rule_version', ClinicalRuleV2::VERSION);
+        }
         foreach (['level', 'date_wib'] as $key) {
             if (isset($filters[$key])) {
                 $query->where('c.'.$key, $filters[$key]);
@@ -52,12 +60,12 @@ class SyntheticMonitoringController extends Controller
         $repeats = DB::table('synthetic_monitoring_repeats')->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id');
         $escalations = SyntheticCommunication::enabled() ? DB::table('synthetic_escalations')
             ->whereIn('case_id', $page->getCollection()->pluck('id'))->get()->keyBy('case_id') : collect();
-        $deliveries = $v2 ? DB::table('synthetic_whatsapp_outbox')->whereIn('case_id', $page->getCollection()->pluck('id'))
+        $deliveries = $v2 && ! $nurse ? DB::table('synthetic_whatsapp_outbox')->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->get(['case_id', 'recipient_id', 'status', 'attempts'])->groupBy('case_id') : collect();
-        $emails = $v2 ? DB::table('synthetic_notification_deliveries')->where('channel', 'email')
+        $emails = $v2 && ! $nurse ? DB::table('synthetic_notification_deliveries')->where('channel', 'email')
             ->whereIn('case_id', $page->getCollection()->pluck('id'))
             ->get(['case_id', 'id', 'mode', 'status', 'attempts', 'failure_code'])->groupBy('case_id') : collect();
-        $recipientSummaries = $v2 ? DB::table('audit_log')->where('entity_type', 'synthetic_notification_case')
+        $recipientSummaries = $v2 && ! $nurse ? DB::table('audit_log')->where('entity_type', 'synthetic_notification_case')
             ->where('aksi', 'synthetic_notification.recipients_evaluated')->whereIn('entity_id', $page->getCollection()->pluck('id'))
             ->pluck('metadata_redacted', 'entity_id') : collect();
         $emailHistory = $this->emailHistory($emails->flatten()->pluck('id')->map(fn ($id) => (string) $id)->all());
@@ -69,25 +77,31 @@ class SyntheticMonitoringController extends Controller
         $days = $v2 ? DB::table('entri_harian')->whereIn('id', $entryIds)->pluck('hari_ke', 'id') : collect();
         $answers = $v2 ? DB::table('jawaban_gejala')->whereIn('entri_id', $entryIds)->orderBy('kode_gejala')
             ->get(['entri_id', 'kode_gejala', 'jawaban'])->groupBy('entri_id') : collect();
-        $counts = $v2 ? DB::table('synthetic_monitoring_cases')->where('rule_version', ClinicalRuleV2::VERSION)
-            ->groupBy('level')->pluck(DB::raw('COUNT(*)'), 'level') : collect();
+        $countsQuery = DB::table('synthetic_monitoring_cases')->where('rule_version', ClinicalRuleV2::VERSION);
+        if ($assignments) {
+            $countsQuery->whereIn('participant_id', $assignments);
+        }
+        $counts = $v2 ? $countsQuery->groupBy('level')->pluck(DB::raw('COUNT(*)'), 'level') : collect();
         $audit->record($request, 'synthetic_monitoring.viewed', 'AUTHORIZED', entityType: 'synthetic_monitoring');
 
         return response()->json([...ResearchFinal::responseProfile(), 'clinical_rule_v2' => $v2,
             ...($v2 ? ['v2_counts' => array_replace(['HIJAU' => 0, 'KUNING' => 0, 'MERAH' => 0], $counts->all())] : []),
+            ...($assignments ? ['has_assignments' => $assignments->exists()] : []),
             'data' => $page->getCollection()->map(fn ($row) => [
                 ...$this->projection($row), 'participant_code' => $row->code, 'step' => (int) $row->step,
                 'state' => self::STATES[$row->step],
                 ...($v2 && $row->rule_version === ClinicalRuleV2::VERSION ? [
-                    'mock_deliveries' => $deliveries->get($row->id, collect())->map(fn ($delivery) => [
-                        'staff_id' => $delivery->recipient_id, 'status' => $delivery->status, 'attempts' => $delivery->attempts,
-                    ])->all(),
-                    'email_recipient_summary' => $this->emailRecipientSummary($recipientSummaries->get($row->id)),
-                    'email_deliveries' => $emails->get($row->id, collect())->map(fn ($delivery) => [
-                        'id' => $delivery->id, 'mode' => $delivery->mode, 'status' => $delivery->status,
-                        'attempts' => $delivery->attempts, 'failure_code' => $delivery->failure_code,
-                        'history' => $emailHistory->get($delivery->id, collect())->all(),
-                    ])->all(),
+                    ...(! $nurse ? [
+                        'mock_deliveries' => $deliveries->get($row->id, collect())->map(fn ($delivery) => [
+                            'staff_id' => $delivery->recipient_id, 'status' => $delivery->status, 'attempts' => $delivery->attempts,
+                        ])->all(),
+                        'email_recipient_summary' => $this->emailRecipientSummary($recipientSummaries->get($row->id)),
+                        'email_deliveries' => $emails->get($row->id, collect())->map(fn ($delivery) => [
+                            'id' => $delivery->id, 'mode' => $delivery->mode, 'status' => $delivery->status,
+                            'attempts' => $delivery->attempts, 'failure_code' => $delivery->failure_code,
+                            'history' => $emailHistory->get($delivery->id, collect())->all(),
+                        ])->all(),
+                    ] : []),
                     'study_day' => $days->get($row->entry_id),
                     'evaluated_at' => $this->stamp($row->created_at),
                     'answers' => $answers->get($row->entry_id, collect())->map(fn ($answer) => [
@@ -109,15 +123,15 @@ class SyntheticMonitoringController extends Controller
 
     public function followUp(Request $request, string $case, SecurityAudit $audit): JsonResponse
     {
-        $this->researcher();
+        $this->authorizeMonitoring($request->user());
         $data = $request->validate(['expected_step' => ['required', 'integer', 'between:0,2']]);
         $step = (int) $data['expected_step'] + 1;
         DB::transaction(function () use ($request, $case, $step, $audit) {
-            $this->lockResearcher($request);
-            $row = DB::table('synthetic_monitoring_cases')->where('id', $case)->lockForUpdate()->first();
-            abort_unless($row, 404);
+            $row = $this->lockMonitoringCase($request, $case);
             abort_if($row->level === 'HIJAU', 409);
-            $current = (int) DB::table('synthetic_monitoring_events')->where('case_id', $case)->max('step');
+            $latest = DB::table('synthetic_monitoring_events')->where('case_id', $case)
+                ->orderByDesc('step')->lockForUpdate()->first(['step']);
+            $current = (int) ($latest?->step ?? 0);
             abort_unless($current === $step - 1, 409);
             DB::table('synthetic_monitoring_events')->insert(['case_id' => $case, 'step' => $step,
                 'actor_id' => $request->user()->getAuthIdentifier(), 'created_at' => CarbonImmutable::now('UTC')->toDateTimeString()]);
@@ -134,7 +148,7 @@ class SyntheticMonitoringController extends Controller
 
     public function scheduleRepeat(Request $request, string $case, SecurityAudit $audit): JsonResponse
     {
-        $this->researcher();
+        $this->authorizeMonitoring($request->user());
         abort_unless(ClinicalRuleV2::enabled(), 404);
         $data = $request->validate(['due_at' => ['required', 'date_format:Y-m-d\TH:i:s.v\Z']]);
         $due = CarbonImmutable::parse($data['due_at'])->utc();
@@ -145,15 +159,12 @@ class SyntheticMonitoringController extends Controller
 
     private function recordV2(Request $request, string $case, SecurityAudit $audit, string $table, string $field, CarbonImmutable $time): JsonResponse
     {
-        $this->researcher();
+        $this->authorizeMonitoring($request->user());
         abort_unless(ClinicalRuleV2::enabled(), 404);
         DB::transaction(function () use ($request, $audit, $case, $time, $table, $field) {
-            $this->lockResearcher($request);
-            $row = DB::table('synthetic_monitoring_cases')->where('id', $case)
-                ->where('rule_version', ClinicalRuleV2::VERSION)->lockForUpdate()->first();
-            abort_unless($row, 404);
+            $row = $this->lockMonitoringCase($request, $case, true);
             abort_unless($field === 'due_at' ? $row->level === 'KUNING' : $row->level !== 'HIJAU', 409);
-            abort_if(DB::table($table)->where('case_id', $case)->exists(), 409);
+            abort_if(DB::table($table)->where('case_id', $case)->lockForUpdate()->first(['case_id']), 409);
             DB::table($table)->insert(['case_id' => $case, 'actor_id' => $request->user()->getAuthIdentifier(), $field => $time->toDateTimeString()]);
             $audit->record($request, 'synthetic_monitoring.'.$field, 'SUCCESS', $case, 'synthetic_monitoring');
         }, 3);
@@ -285,12 +296,58 @@ class SyntheticMonitoringController extends Controller
         return response()->json([...ResearchFinal::responseProfile(), 'created' => $count]);
     }
 
+    private function authorizeMonitoring(StaffUser|PatientCredential $actor): bool
+    {
+        abort_unless(SyntheticMonitoring::enabled(), 404);
+        if (app(ParticipantAccess::class)->monitoringNurse($actor) && ResearchFinal::active()) {
+            return true;
+        }
+        Gate::forUser($actor)->authorize('create', Participant::class);
+
+        return false;
+    }
+
+    private function nurseParticipants(StaffUser $actor): Builder
+    {
+        return app(ParticipantAccess::class)->monitoringVisible($actor, Participant::query(), staffOnly: true)
+            ->whereRaw("UPPER(versi_consent) NOT LIKE 'SYNTHETIC-UAT%'")->select('id')->toBase();
+    }
+
+    private function lockMonitoringCase(Request $request, string $case, bool $v2Only = false): object
+    {
+        $actor = $this->lockStaffToken($request);
+        $nurse = $this->authorizeMonitoring($actor);
+        $query = DB::table('synthetic_monitoring_cases')->where('id', $case);
+        if ($nurse) {
+            // Assignment changes take the same participant lock. Read the assignment
+            // with a locking query to avoid a stale transaction snapshot.
+            $participant = Participant::where('id', (clone $query)->select('participant_id'))
+                ->lockForUpdate()->first();
+            abort_unless($participant && SyntheticMonitoring::supports($participant)
+                && app(ParticipantAccess::class)->activeNurseAssignments($actor, $participant->assignments()->getQuery())
+                    ->lockForUpdate()->first(['id']), 404);
+        }
+        if ($nurse || $v2Only) {
+            $query->where('rule_version', ClinicalRuleV2::VERSION);
+        }
+        $row = $query->lockForUpdate()->first();
+        abort_unless($row, 404);
+
+        return $row;
+    }
+
     private function lockResearcher(Request $request): void
     {
+        Gate::forUser($this->lockStaffToken($request))->authorize('create', Participant::class);
+    }
+
+    private function lockStaffToken(Request $request): StaffUser
+    {
         $actor = $request->user()->newQuery()->whereKey($request->user()->getAuthIdentifier())->lockForUpdate()->firstOrFail();
-        $token = $actor->tokens()->whereKey($request->user()->currentAccessToken()->id)->first();
+        $token = $actor->tokens()->whereKey($request->user()->currentAccessToken()->id)->lockForUpdate()->first();
         abort_unless($token && $token->expires_at?->isFuture() && $token->can('api'), 401);
-        Gate::forUser($actor)->authorize('create', Participant::class);
+
+        return $actor;
     }
 
     private function emailRecipientSummary(?string $raw): ?array

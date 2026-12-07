@@ -72,6 +72,10 @@ class SyntheticMonitoringTest extends TestCase
             $unauthorized = StaffUser::factory()->create();
             $unauthorized->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'ADMIN_IT']));
             $this->callApi($unauthorized, 'GET', $staffRoute)->assertForbidden();
+            $nurse = StaffUser::factory()->create();
+            $nurse->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_PEMANTAU']));
+            $this->callApi($nurse, 'GET', '/research/access')->assertForbidden();
+            $this->callApi($nurse, 'GET', $staffRoute)->assertForbidden();
             $this->callApi($staff, 'GET', $staffRoute.'?level=KUNING&state=BARU&date_wib=2026-12-01')->assertOk()->assertJsonCount(1, 'data');
             $follow = $staffRoute.'/'.$case.'/follow-up';
             $this->callApi($staff, 'POST', $follow, ['expected_step' => 0])->assertOk()->assertJsonPath('state', 'DIKONFIRMASI');
