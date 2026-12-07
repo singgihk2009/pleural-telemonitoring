@@ -19,14 +19,14 @@ type Page = {data: (Outcome | Preview)[]; meta: {current_page: number; last_page
 const datasets = {
   participants: 'Peserta dan baseline',
   daily: 'Asesmen Harian',
-  monitoring: 'Monitoring dan tindak lanjut sintetis',
+  monitoring: 'Monitoring dan tindak lanjut',
   'health-itues': 'Jawaban mentah Health-ITUES',
   outcomes: 'Observasi luaran',
 }
 const sources: Record<string, string> = {
-  REKAM_MEDIS: 'Rekam medis sintetis',
-  LAPORAN_PASIEN_KELUARGA: 'Laporan pasien atau keluarga sintetis',
-  KONFIRMASI_FASILITAS: 'Konfirmasi fasilitas sintetis',
+  REKAM_MEDIS: 'Rekam medis',
+  LAPORAN_PASIEN_KELUARGA: 'Laporan pasien atau keluarga',
+  KONFIRMASI_FASILITAS: 'Konfirmasi fasilitas',
 }
 
 function StatsRow({stats}: {stats: Stats}) {
@@ -152,11 +152,11 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
       setReadmission('')
       changeCode('')
       navigate(1)
-    }, 'Observasi sintetis disimpan.')
+    }, session.researchFinalEnabled ? 'Observasi disimpan.' : 'Observasi sintetis disimpan.')
   }
 
   return <section className="form-section" id="synthetic-research" aria-labelledby="synthetic-research-heading">
-    <h2 id="synthetic-research-heading">Luaran dan ekspor UAT sintetis</h2>
+    <h2 id="synthetic-research-heading">{session.researchFinalEnabled ? 'Luaran dan ekspor penelitian' : 'Luaran dan ekspor UAT sintetis'}</h2>
     <label>Dataset CSV<select value={dataset} onChange={event => setDataset(event.target.value)}>
       {Object.entries(datasets).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
@@ -166,11 +166,11 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
     {action && <p role={actionError ? 'alert' : 'status'}>{action}</p>}
     <div>
       <button type="button" className="secondary" aria-pressed={section === 'outcomes'} onClick={() => navigate(1, 'outcomes')}>Observasi luaran</button>
-      <button type="button" className="secondary" aria-pressed={section === 'health-itues-preview'} onClick={() => navigate(1, 'health-itues-preview')}>Pratinjau simulasi Health-ITUES</button>
+      {!session.researchFinalEnabled && <button type="button" className="secondary" aria-pressed={section === 'health-itues-preview'} onClick={() => navigate(1, 'health-itues-preview')}>Pratinjau simulasi Health-ITUES</button>}
     </div>
     {section === 'outcomes' ? <form onSubmit={save}>
-      <h3>Catat observasi sintetis</h3>
-      <p>Gunakan kode peserta sintetis intervensi atau kontrol. Isi sedikitnya satu observasi. Entri tersimpan tidak dapat ditimpa melalui formulir ini.</p>
+      <h3>Catat observasi</h3>
+      <p>Gunakan kode peserta intervensi atau kontrol. Isi sedikitnya satu observasi. Entri tersimpan tidak dapat ditimpa melalui formulir ini.</p>
       <label>Kode peserta<input name="code" required maxLength={32} value={code} onChange={event => changeCode(event.target.value)}/></label>
       <button type="button" className="secondary"
         disabled={busy || !code.trim() || code.trim().length > 32 || lookupStatus?.state === 'loading' || discharge?.owner === session.token}
@@ -190,7 +190,7 @@ export function SyntheticResearch({session, onExpired}: {session: Session; onExp
         <option value="" disabled>Pilih sumber</option>
         {Object.entries(sources).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <button type="submit" disabled={busy}>Simpan observasi sintetis</button>
+      <button type="submit" disabled={busy}>{session.researchFinalEnabled ? 'Simpan observasi' : 'Simpan observasi sintetis'}</button>
     </form> : <p><strong>SIMULASI UAT — BUKAN SKOR PENELITIAN FINAL</strong>. Rerata jawaban valid yang terisi, dibulatkan dua desimal dengan half-up. Respons kosong tidak memiliki skor.</p>}
     {loadError ? <><p role="alert">{loadError}</p><button type="button" onClick={() => navigate(page)}>Coba lagi</button></>
       : !result ? <p role="status">Memuat data…</p> : <>

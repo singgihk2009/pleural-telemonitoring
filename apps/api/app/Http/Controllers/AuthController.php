@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchFinal;
 use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\ResearchRoleCode;
@@ -43,6 +44,9 @@ class AuthController extends Controller
 
     public function patientLogin(Request $request): JsonResponse
     {
+        if (ResearchFinal::configured()) {
+            abort_unless($request->header('X-TeleNapas-Mode') === 'research-final' && ResearchFinal::active(), 503);
+        }
         $data = $request->validate(['code' => ['required', 'string', 'max:32'], 'pin' => ['required', 'string', 'regex:/\A[0-9]{6}\z/']]);
 
         $dummy = $this->dummyHash();
@@ -55,6 +59,7 @@ class AuthController extends Controller
             if ($participant && (
                 (app()->environment('uat') && (! SyntheticUatPublication::isIsolated()
                     || ! str_starts_with($participant->kode, 'SYN-UAT-') || $participant->versi_consent !== 'SYNTHETIC-UAT'))
+                || (ResearchFinal::configured() && str_starts_with(strtoupper($participant->versi_consent), 'SYNTHETIC-UAT'))
                 || (ResearchPilot::configured() && (str_starts_with(strtoupper($participant->kode), 'SYN-UAT-')
                     || str_starts_with(strtoupper($participant->versi_consent), 'SYNTHETIC-UAT')))
             )) {

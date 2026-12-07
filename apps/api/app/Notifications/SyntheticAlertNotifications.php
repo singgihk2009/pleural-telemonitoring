@@ -20,7 +20,7 @@ final class SyntheticAlertNotifications
 
     public function stage(string $case, Participant $participant, string $level): void
     {
-        if (! ClinicalRuleV2::enabled() || ! SyntheticMonitoring::isSynthetic($participant)
+        if (! ClinicalRuleV2::enabled() || ! SyntheticMonitoring::supports($participant)
             || ! in_array($level, ['KUNING', 'MERAH'], true)) {
             return;
         }
@@ -232,7 +232,7 @@ final class SyntheticAlertNotifications
 
     private function eligible(StaffUser $staff, Participant $participant, string $mode): bool
     {
-        return SyntheticMonitoring::isSynthetic($participant) && AlertStaff::eligible($staff) && $this->matchesAddress($staff, $mode)
+        return SyntheticMonitoring::supports($participant) && AlertStaff::eligible($staff) && $this->matchesAddress($staff, $mode)
             && app(ParticipantAccess::class)->monitoringVisible($staff, Participant::query()->whereKey($participant->id), true)->exists();
     }
 

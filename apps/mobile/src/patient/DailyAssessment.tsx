@@ -143,7 +143,7 @@ function DailyForm() {
   }
   const questionnaire = state?.questionnaire;
   const complete = filledBy !== null && questionnaire?.questions.every(q => !q.required || answers[q.code] !== undefined);
-  const classification = process.env.EXPO_PUBLIC_SYNTHETIC_UAT && !process.env.EXPO_PUBLIC_RESEARCH_PILOT
+  const classification = (process.env.EXPO_PUBLIC_SYNTHETIC_UAT || process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true') && !process.env.EXPO_PUBLIC_RESEARCH_PILOT
     ? clinicalResult((success ?? state?.submitted)?.clinical_result) : undefined;
   if (visible && classification && !loading) {
     return <F4Result result={classification} onDone={() => {

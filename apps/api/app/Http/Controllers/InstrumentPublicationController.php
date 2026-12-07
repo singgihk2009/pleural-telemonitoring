@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessment\DailyInstrument;
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
@@ -69,14 +70,21 @@ class InstrumentPublicationController extends Controller
                 throw ValidationException::withMessages(['questions' => ['Use boolean required flags and distinct option values per question.']]);
             }
         }
-        if (ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($data['questions'])) {
-            throw ValidationException::withMessages(['questions' => ['Synthetic V2 requires the eight ordered optional questions.']]);
+        if (ResearchFinal::configured() ? ! ResearchFinal::acceptsDaily($data['questions'])
+            : ClinicalRuleV2::enabled() && ! ClinicalRuleV2::acceptsCatalog($data['questions'])) {
+            throw ValidationException::withMessages(['questions' => ['Publikasi memerlukan delapan pertanyaan opsional dalam urutan yang disetujui.']]);
         }
         if (str_starts_with(strtoupper($data['version']), 'DO-NOT-PUBLISH-')) {
             throw ValidationException::withMessages(['version' => ['This version is reserved for review.']]);
         }
         if (! SyntheticUatPublication::allows($data['version'], $data['approval_reference'], array_column($data['questions'], 'code'))) {
             throw ValidationException::withMessages(['version' => ['Publication is unavailable for this instrument in the current environment.']]);
+        }
+
+        if (ResearchFinal::configured()) {
+            $payload = array_diff_key($data, array_flip(['expected_current_version', 'confirm_publication']));
+            abort_unless(ResearchFinal::allows('daily', $payload) && $data['schedule']['first_day'] === 1
+                && $data['schedule']['last_day'] === 30, 403);
         }
 
         try {

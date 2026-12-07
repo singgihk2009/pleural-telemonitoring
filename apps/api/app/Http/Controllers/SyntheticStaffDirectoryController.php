@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\ParticipantAccess;
 use App\Auth\ResearchRoleCode;
@@ -295,14 +296,14 @@ final class SyntheticStaffDirectoryController extends Controller
     {
         $query = Participant::whereKey($id);
         $participant = ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
-        abort_unless(SyntheticMonitoring::isSynthetic($participant), 404);
+        abort_unless(SyntheticMonitoring::supports($participant), 404);
 
         return $participant;
     }
 
     private function authorizeDirectory(Request $request): StaffUser
     {
-        abort_unless(SyntheticUatPublication::isIsolated(), 404);
+        abort_unless(SyntheticUatPublication::isIsolated() || ResearchFinal::enabled(), 404);
         $actor = $request->user();
         abort_unless($actor instanceof StaffUser && $actor->status === 'AKTIF'
             && ! $actor->hasRole(ResearchRoleCode::Assessor) && ! $actor->hasRole(ResearchRoleCode::Patient)
@@ -313,7 +314,7 @@ final class SyntheticStaffDirectoryController extends Controller
 
     private function authorizeAssignments(Request $request): void
     {
-        abort_unless(SyntheticUatPublication::isIsolated(), 404);
+        abort_unless(SyntheticUatPublication::isIsolated() || ResearchFinal::enabled(), 404);
         abort_unless(app(ParticipantAccess::class)->researcher($request->user()), 403);
     }
 

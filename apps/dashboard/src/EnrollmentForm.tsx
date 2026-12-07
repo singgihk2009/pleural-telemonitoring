@@ -222,7 +222,7 @@ export function EnrollmentForm({
       versi_consent: fields.versi_consent.trim(),
       status: fields.status,
       alasan_drop_out: fields.status === 'DROP_OUT' ? fields.alasan_drop_out.trim() : null,
-      ...(session.syntheticProfileEnabled && (!participantId || record?.synthetic_profile !== undefined) ? {
+      ...((session.syntheticProfileEnabled || session.researchFinalEnabled) && (!participantId || record?.synthetic_profile !== undefined) ? {
         synthetic_profile: {
           full_name: fields.full_name.trim() || null, gender: fields.gender || null,
           age: fields.age === '' ? null : Number(fields.age), diagnosis: fields.diagnosis.trim() || null,
@@ -427,8 +427,8 @@ export function EnrollmentForm({
                   </Field>
                 </div>
               </section>
-              {session.syntheticProfileEnabled && (!participantId || record?.synthetic_profile !== undefined) && <section className="form-section">
-                <h3>Profil responden sintetis</h3>
+              {(session.syntheticProfileEnabled || session.researchFinalEnabled) && (!participantId || record?.synthetic_profile !== undefined) && <section className="form-section">
+                <h3>{session.researchFinalEnabled ? 'Profil responden' : 'Profil responden sintetis'}</h3>
                 <p>Gunakan data fiktif. Keempat bidang opsional dan hanya tersedia pada detail enrolment yang berizin.</p>
                 <Field id="full_name" label="Nama lengkap" error={errors['synthetic_profile.full_name']}>
                   <input {...attr('full_name', 'synthetic_profile.full_name')} maxLength={120} autoComplete="off" />

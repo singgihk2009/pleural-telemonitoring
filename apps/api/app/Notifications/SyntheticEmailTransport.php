@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Assessment\ResearchFinal;
 use App\Monitoring\ClinicalRuleV2;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -13,6 +14,10 @@ final class SyntheticEmailTransport
     public function mode(): ?string
     {
         $mode = config('telenapas_notifications.email_mode');
+
+        if (ResearchFinal::configured() && $mode !== 'smtp') {
+            return null;
+        }
 
         return in_array($mode, ['array', 'smtp'], true) ? $mode : null;
     }
@@ -37,7 +42,7 @@ final class SyntheticEmailTransport
             return 'CONFIGURATION';
         }
         try {
-            $message = new SyntheticAlertEmail($messageId, $level, $verificationCode);
+            $message = new SyntheticAlertEmail($messageId, $level, $verificationCode, ResearchFinal::configured());
             if ($mode === 'smtp') {
                 $message->from(config('mail.mailers.telenapas_gmail.username'), 'TeleNapas');
             }

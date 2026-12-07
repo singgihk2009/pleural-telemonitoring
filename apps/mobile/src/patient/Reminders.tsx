@@ -19,7 +19,7 @@ const isKind = (kind: unknown): kind is Kind => typeof kind === 'string' && Obje
 type NativeNotifications = typeof import('expo-notifications');
 const native = () => require('expo-notifications') as NativeNotifications;
 const channel = (notifications: NativeNotifications) => notifications.setNotificationChannelAsync(source, {
-  name: 'Pengingat TeleNapas UAT', importance: notifications.AndroidImportance.DEFAULT,
+  name: process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'Pengingat TeleNapas' : 'Pengingat TeleNapas UAT', importance: notifications.AndroidImportance.DEFAULT,
   lockscreenVisibility: notifications.AndroidNotificationVisibility.PRIVATE,
 });
 
@@ -37,7 +37,7 @@ export async function reconcileLocal(notifications: NativeNotifications, plan: P
     if (ours.some(existing => existing.identifier === item.id)) continue;
     await notifications.scheduleNotificationAsync({
       identifier: item.id,
-      content: { title: 'TeleNapas · UAT', body: 'Buka aplikasi untuk melihat pengingat simulasi.',
+      content: { title: process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'TeleNapas' : 'TeleNapas · UAT', body: 'Buka aplikasi untuk melihat pengingat.',
         data: { source, kind: item.kind }, sound: false },
       trigger: { type: notifications.SchedulableTriggerInputTypes.DATE, date: new Date(item.due_at), channelId: source },
     });
@@ -56,7 +56,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   useEffect(() => { current.current = token; }, [token]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !ready) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !ready) return;
     const switched = owner.current !== undefined && owner.current !== token;
     const clear = !token || switched;
     owner.current = token;
@@ -68,7 +68,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   }, [ready, token]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !token || !acknowledged) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !token || !acknowledged) return;
     let active = true;
     let subscription: ReturnType<NativeNotifications['addNotificationResponseReceivedListener']> | null = null;
     const appState = AppState.addEventListener('change', status => {
@@ -100,7 +100,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
   }, [api, token, acknowledged]);
 
   useEffect(() => {
-    if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android' || !token || !acknowledged || offline) return;
+    if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android' || !token || !acknowledged || offline) return;
     let active = true;
     void exclusive(source, async () => {
       if (!active) return;
@@ -129,7 +129,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
 
   async function enable() {
     try {
-      if (!process.env.EXPO_PUBLIC_SYNTHETIC_UAT || Platform.OS !== 'android') throw new Error('Unavailable profile');
+      if ((!process.env.EXPO_PUBLIC_SYNTHETIC_UAT && process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true') || Platform.OS !== 'android') throw new Error('Unavailable profile');
       const notifications = native();
       await channel(notifications);
       const permission = await notifications.requestPermissionsAsync();
@@ -139,7 +139,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
       }
       setRefresh(n => n + 1);
     } catch {
-      setState('Pengingat perangkat tidak tersedia. Pasang APK UAT yang telah dibangun ulang.');
+      setState('Pengingat perangkat tidak tersedia. Hubungi tim penelitian.');
     }
   }
 
@@ -184,7 +184,7 @@ export function NotificationInbox() {
   }
 
   return <Frame title="Kotak masuk pengingat" help={false}>
-    <Notice>Pengingat uji tersedia di sini. Pemberitahuan di luar aplikasi belum dipastikan.</Notice>
+    <Notice>{process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'Pengingat tersedia di sini.' : 'Pengingat uji tersedia di sini. Pemberitahuan di luar aplikasi belum dipastikan.'}</Notice>
     {local && <Card>
       <Copy>{local.state}</Copy>
       <Button title="Izinkan pengingat perangkat" onPress={() => { void local.enable(); }} />

@@ -39,7 +39,7 @@ export function Button({
   disabled,
   secondary,
   danger,
-  primaryBlueLabel,
+  solidBlue,
   testID,
 }: {
   title: string;
@@ -47,7 +47,7 @@ export function Button({
   disabled?: boolean;
   secondary?: boolean;
   danger?: boolean;
-  primaryBlueLabel?: boolean;
+  solidBlue?: boolean;
   testID?: string;
 }) {
   return (
@@ -61,6 +61,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         secondary && styles.secondary,
+        solidBlue && { backgroundColor: '#1565C0' },
         danger && styles.danger,
         disabled && styles.disabled,
         pressed && { opacity: 0.75 },
@@ -70,7 +71,7 @@ export function Button({
         style={[
           styles.buttonLabel,
           secondary && { color: colors.blue },
-          primaryBlueLabel && { color: '#1565C0', fontWeight: '700' },
+          solidBlue && { color: 'white', fontWeight: '700' },
           disabled && { color: '#4A586A' },
         ]}
       >

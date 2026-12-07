@@ -59,7 +59,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
   }
   const finding = repeat ? receipt ?? (!status?.repeat ? status?.reassessment : null) : status?.latest;
   return <Frame title={repeat ? 'Isi Ulang Skala Sesak' : 'Hasil Pemantauan'} help={false}>
-    <Notice>Simulasi pengujian. Hasil ini tidak digunakan untuk keputusan perawatan.</Notice>
+    {process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true' && <Notice>Simulasi pengujian. Hasil ini tidak digunakan untuk keputusan perawatan.</Notice>}
     {loading && <Copy>Memuat hasil pemantauan…</Copy>}
     {error && <Notice>{error}</Notice>}
     {finding && <Card>
@@ -67,7 +67,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
       <Copy>VAS {finding.vas ?? '—'} mm · Delta {finding.delta ?? '—'} mm</Copy>
       <Copy>Versi aturan {finding.rule_version}</Copy>
     </Card>}
-    {!repeat && status && !finding && <Copy>Belum ada hasil simulasi dari isian harian.</Copy>}
+    {!repeat && status && !finding && <Copy>Belum ada hasil dari isian harian.</Copy>}
     {repeat && status && !status.repeat && !finding && <Copy>Belum ada jadwal VAS ulang.</Copy>}
     {repeat && !receipt && status?.repeat && <Card>
       <Copy>Jadwal {new Date(status.repeat.due_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</Copy>
@@ -77,7 +77,7 @@ export function SyntheticMonitoring({ repeat = false }: { repeat?: boolean }) {
         <Button title={pending ? 'Kirim ulang VAS yang sama' : 'Kirim VAS ulang'} disabled={vas === null || busy || offline} onPress={() => { void submit(); }} />
       </> : <Copy>Pengisian tersedia setelah jadwal ini.</Copy>}
     </Card>}
-    {!busy && !loading && <Button title="Muat ulang status simulasi" secondary onPress={() => {
+    {!busy && !loading && <Button title="Muat ulang status" secondary onPress={() => {
       setLoading(true);
       setReload(n => n + 1);
     }} />}

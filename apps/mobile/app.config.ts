@@ -4,31 +4,34 @@ import { withAndroidManifest, withDangerousMod } from 'expo/config-plugins';
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = process.env.APP_VARIANT;
   if (!variant) return config as ExpoConfig;
+  const final = variant === 'research-final';
   const research = variant === 'research-pilot';
   const release = variant === 'uat';
   const local = variant === 'synthetic-local';
-  if (!research && !release && !local && variant !== 'synthetic-uat') throw new Error('Unsupported APP_VARIANT');
+  if (!final && !research && !release && !local && variant !== 'synthetic-uat') throw new Error('Unsupported APP_VARIANT');
   const endpoint = process.env.EXPO_PUBLIC_API_BASE_URL;
-  const expected = research || release ? 'https://telenapas.sintaraniapp.net/api/v1'
+  const expected = final || research || release ? 'https://telenapas.sintaraniapp.net/api/v1'
     : local ? 'http://127.0.0.1:18026/api/v1' : 'https://uat-telenapas.sintaraniapp.net/api/v1';
   const mode = release ? 'release' : local ? 'local' : 'remote';
-  if (endpoint !== expected || (research
+  if (endpoint !== expected || (final
+    ? process.env.EXPO_PUBLIC_RESEARCH_FINAL !== 'true' || Boolean(process.env.EXPO_PUBLIC_RESEARCH_PILOT) || Boolean(process.env.EXPO_PUBLIC_SYNTHETIC_UAT)
+    : Boolean(process.env.EXPO_PUBLIC_RESEARCH_FINAL) || (research
     ? process.env.EXPO_PUBLIC_RESEARCH_PILOT !== 'true' || Boolean(process.env.EXPO_PUBLIC_SYNTHETIC_UAT)
-    : Boolean(process.env.EXPO_PUBLIC_RESEARCH_PILOT) || process.env.EXPO_PUBLIC_SYNTHETIC_UAT !== mode)) {
+    : Boolean(process.env.EXPO_PUBLIC_RESEARCH_PILOT) || process.env.EXPO_PUBLIC_SYNTHETIC_UAT !== mode))) {
     throw new Error('The selected UAT variant requires its isolated API configuration');
   }
   const packageSuffix = research || release ? 'uat' : local ? 'synthetic.local' : 'synthetic.uat';
   const syntheticUat = variant === 'synthetic-uat';
   const app: ExpoConfig = {
     ...config,
-    ...(syntheticUat ? { version: '1.0.2' } : {}),
-    name: research ? 'TeleNapas Penelitian' : release ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
+    ...(syntheticUat ? { version: '1.0.2' } : final ? { version: '1.0.0' } : {}),
+    name: final ? 'TeleNapas' : research ? 'TeleNapas Penelitian' : release ? 'TeleNapas UAT' : 'TeleNapas Synthetic UAT',
     slug: config.slug ?? 'pleural-telemonitoring',
-    scheme: research ? 'telenapas-research' : release ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
+    scheme: final ? 'telenapas-research-final' : research ? 'telenapas-research' : release ? 'telenapas-uat' : local ? 'telenapas-synthetic-local' : 'telenapas-synthetic-uat',
     android: {
       ...config.android,
-      ...(syntheticUat ? { versionCode: 3 } : {}),
-      package: `id.telenapas.patient.${packageSuffix}`,
+      ...(syntheticUat ? { versionCode: 3 } : final ? { versionCode: 1 } : {}),
+      package: final ? 'id.telenapas.patient' : `id.telenapas.patient.${packageSuffix}`,
       blockedPermissions: [
         ...(config.android?.blockedPermissions ?? []),
         'android.permission.SYSTEM_ALERT_WINDOW',

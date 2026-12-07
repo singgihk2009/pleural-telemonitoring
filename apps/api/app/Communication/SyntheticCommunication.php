@@ -4,6 +4,7 @@ namespace App\Communication;
 
 use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Models\Participant;
 use App\Monitoring\SyntheticMonitoring;
@@ -14,7 +15,7 @@ final class SyntheticCommunication
 {
     public static function enabled(): bool
     {
-        return config('communication.synthetic_enabled') === true && SyntheticUatPublication::isIsolated();
+        return ResearchFinal::active() || (config('communication.synthetic_enabled') === true && SyntheticUatPublication::isIsolated());
     }
 
     public function candidates(Participant $patient, DailyInstrument $instruments, CarbonImmutable $now): array

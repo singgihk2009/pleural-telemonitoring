@@ -124,7 +124,7 @@ class SyntheticCommunicationController extends Controller
             $person = Participant::whereKey($patient->responden_id)->lockForUpdate()->firstOrFail();
             $credential = PatientCredential::whereKey($person->id)->lockForUpdate()->firstOrFail();
             $token = $credential->tokens()->whereKey($patient->currentAccessToken()->id)->first();
-            abort_unless(SyntheticMonitoring::isSynthetic($person) && $person->status === 'AKTIF' && $credential->revoked_at === null
+            abort_unless(SyntheticMonitoring::supports($person) && $person->status === 'AKTIF' && $credential->revoked_at === null
                 && $token && $token->expires_at?->isFuture() && $token->can('api'), 401);
             $table = DB::table('synthetic_incidents');
             $saved = (clone $table)->where('id', $id)->first();
@@ -150,7 +150,7 @@ class SyntheticCommunicationController extends Controller
     {
         abort_unless(SyntheticCommunication::enabled(), 404);
         $patient = $request->user();
-        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::isSynthetic($patient->participant), 403);
+        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::supports($patient->participant), 403);
 
         return $patient;
     }

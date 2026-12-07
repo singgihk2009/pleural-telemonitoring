@@ -29,6 +29,12 @@ class EducationCatalog
             ->get(['type', 'label', 'url', 'canonical_url'])->map(fn ($reference) => (array) $reference)->all();
     }
 
+    public function publicationPayload(array $snapshot, string $code): array
+    {
+        return array_intersect_key($snapshot, array_flip(['title', 'description', 'display_order', 'references', 'approval_reference']))
+            + ['code' => $code];
+    }
+
     public function append(object $topic, array $data, string $status, ?int $actor): int
     {
         $version = $topic->latest_version + 1;

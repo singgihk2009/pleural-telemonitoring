@@ -55,6 +55,11 @@ export function PatientProvider({ children }: PropsWithChildren) {
     }
   }
   async function verifyServerMode() {
+    if (process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true') {
+      const { profile } = await request<{ profile: string }>('/research-final/profile');
+      if (profile !== 'TELENAPAS_RESEARCH_FINAL') throw new ApiError(404, 'Layanan penelitian belum tersedia. Hubungi tim penelitian.');
+      return;
+    }
     if (process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true') {
       const { profile } = await request<{ profile: string }>('/research-pilot/profile');
       if (profile !== 'TELENAPAS_RESEARCH_PILOT') throw new ApiError(404, 'Layanan penelitian belum tersedia. Hubungi tim penelitian.');

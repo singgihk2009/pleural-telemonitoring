@@ -2467,6 +2467,25 @@ paths:
         '403': *id006
         '404': {description: Synthetic UAT or the dataset is unavailable.}
         '429': *id007
+  /api/v1/research-final/profile:
+    get:
+      operationId: researchFinalProfile
+      summary: Verify the isolated Research Final collection profile
+      security: []
+      responses:
+        '200':
+          description: Non-cacheable final research profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile]
+                properties:
+                  profile: {const: TELENAPAS_RESEARCH_FINAL}
+        '404':
+          description: Final collection is unavailable.
+        '503':
+          description: The requested profile does not match the configured environment or database.
   /api/v1/research-pilot/profile:
     get:
       operationId: researchPilotProfile
@@ -3632,6 +3651,9 @@ components:
           required:
           - can_manage_enrollment
           properties:
+            research_final_enabled:
+              const: true
+              description: Present only in isolated Research Final.
             synthetic_profile_enabled:
               type: boolean
               const: true

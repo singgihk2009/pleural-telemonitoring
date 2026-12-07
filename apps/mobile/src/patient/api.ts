@@ -31,6 +31,7 @@ export async function request<T>(path: string, token?: string, body?: object): P
       credentials: 'omit',
       headers: {
         Accept: 'application/json',
+        ...(process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? { 'X-TeleNapas-Mode': 'research-final' } : {}),
         ...(process.env.EXPO_PUBLIC_RESEARCH_PILOT === 'true' ? { 'X-TeleNapas-Mode': 'research-pilot' } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

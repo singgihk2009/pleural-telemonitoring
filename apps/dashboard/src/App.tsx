@@ -41,12 +41,12 @@ function Login({ onSignedIn, notice }: { onSignedIn: (session: Session) => void;
         { email: email.trim(), password },
       )
       token = response.access_token
-      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean; staff_directory_only?: boolean } }>(
+      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean; research_final_enabled?: boolean; staff_directory_only?: boolean } }>(
         '/research/access',
         token,
       )
       if (!access.data.can_manage_enrollment && !access.data.staff_directory_only) throw new ApiError(403)
-      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled, staffDirectoryOnly: access.data.staff_directory_only })
+      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled, researchFinalEnabled: access.data.research_final_enabled, staffDirectoryOnly: access.data.staff_directory_only })
     } catch (failure) {
       if (token) await request('/auth/logout', token, 'POST').catch(() => undefined)
       setError(
@@ -284,7 +284,7 @@ function Workspace({
           </div>
           <div className="sidebar-bottom">
             <span className="study-dot" /> Lingkungan penelitian
-            <small>Gunakan data sintetis untuk pengujian.</small>
+            {!session.researchFinalEnabled && <small>Gunakan data sintetis untuk pengujian.</small>}
           </div>
         </aside>
         <div className="workspace">
@@ -317,24 +317,24 @@ function Workspace({
             <button type="button" className="secondary" aria-expanded={healthItuesOpen} aria-controls="health-itues-review"
               onClick={() => setHealthItuesOpen(open => !open)}>{healthItuesOpen ? 'Tutup review Health-ITUES' : 'Review Health-ITUES'}</button>
             {healthItuesOpen && <HealthItuesReview key={session.token} session={session} onExpired={onExpired} />}
-            {import.meta.env.VITE_RESEARCH_PILOT_EXPORT === 'true' &&
+            {!session.researchFinalEnabled && import.meta.env.VITE_RESEARCH_PILOT_EXPORT === 'true' &&
               <ResearchPilotDownloads key={session.token} session={session} onExpired={onExpired} />}
-            {import.meta.env.VITE_SYNTHETIC_RESEARCH === 'true' && <>
+            {(session.researchFinalEnabled || import.meta.env.VITE_SYNTHETIC_RESEARCH === 'true') && <>
               <button type="button" className="secondary" aria-expanded={researchOpen} aria-controls="synthetic-research"
-                onClick={() => setResearchOpen(open => !open)}>Luaran dan ekspor UAT sintetis</button>
+                onClick={() => setResearchOpen(open => !open)}>{session.researchFinalEnabled ? 'Luaran dan ekspor penelitian' : 'Luaran dan ekspor UAT sintetis'}</button>
               {researchOpen && <SyntheticResearch key={session.token} session={session} onExpired={onExpired} />}
             </>}
-            {import.meta.env.VITE_SYNTHETIC_MONITORING === 'true' && <>
+            {(session.researchFinalEnabled || import.meta.env.VITE_SYNTHETIC_MONITORING === 'true') && <>
               <button type="button" className="secondary" aria-expanded={monitoringOpen}
-                onClick={() => setMonitoringOpen(open => !open)}>Monitoring simulasi UAT</button>
+                onClick={() => setMonitoringOpen(open => !open)}>{session.researchFinalEnabled ? 'Monitoring penelitian' : 'Monitoring simulasi UAT'}</button>
               {monitoringOpen && <SyntheticMonitoring key={session.token} session={session} onExpired={onExpired} />}
             </>}
-            {import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true' && <>
+            {(session.researchFinalEnabled || import.meta.env.VITE_SYNTHETIC_COMMUNICATION === 'true') && <>
               <button type="button" className="secondary" aria-expanded={incidentsOpen}
-                onClick={() => setIncidentsOpen(open => !open)}>Laporan kejadian UAT</button>
+                onClick={() => setIncidentsOpen(open => !open)}>{session.researchFinalEnabled ? 'Laporan kejadian' : 'Laporan kejadian UAT'}</button>
               {incidentsOpen && <SyntheticIncidents key={session.token} session={session} onExpired={onExpired} />}
             </>}
-            {session.syntheticProfileEnabled && <details onToggle={event => setStaffDirectoryOpen(event.currentTarget.open)}><summary>Pengaturan Penelitian</summary>{staffDirectoryOpen && <StaffDirectory session={session} onExpired={onExpired}/>}</details>}
+            {(session.syntheticProfileEnabled || session.researchFinalEnabled) && <details onToggle={event => setStaffDirectoryOpen(event.currentTarget.open)}><summary>Pengaturan Penelitian</summary>{staffDirectoryOpen && <StaffDirectory session={session} onExpired={onExpired}/>}</details>}
             <section className="page-heading">
               <div>
                 <span className="eyebrow">ENROLLMENT & BASELINE</span>

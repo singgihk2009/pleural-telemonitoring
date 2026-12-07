@@ -35,7 +35,7 @@ export type Results = {
     last_page: number
   }
 }
-export type Session = { token: string; expiresAt: string; syntheticProfileEnabled?: boolean; staffDirectoryOnly?: boolean }
+export type Session = { token: string; expiresAt: string; syntheticProfileEnabled?: boolean; researchFinalEnabled?: boolean; staffDirectoryOnly?: boolean }
 export class ApiError extends Error {
   status: number
   fields: Record<string, string[]>

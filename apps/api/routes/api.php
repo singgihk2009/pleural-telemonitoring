@@ -1,5 +1,6 @@
 <?php
 
+use App\Assessment\ResearchFinal;
 use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
 use App\Http\Controllers\AccessGrantController;
@@ -30,6 +31,12 @@ Route::get('/health', function () {
     }
 
     return response()->json(['status' => 'ok', 'database' => 'connected']);
+});
+
+Route::get('/research-final/profile', function () {
+    abort_unless(ResearchFinal::active(), 404);
+
+    return response()->json(['profile' => 'TELENAPAS_RESEARCH_FINAL'])->header('Cache-Control', 'no-store');
 });
 
 Route::get('/research-pilot/profile', function () {

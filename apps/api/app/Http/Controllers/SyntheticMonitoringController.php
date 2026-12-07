@@ -192,7 +192,7 @@ class SyntheticMonitoringController extends Controller
             $participant = Participant::whereKey($patient->responden_id)->lockForUpdate()->firstOrFail();
             $credential = PatientCredential::whereKey($participant->id)->lockForUpdate()->firstOrFail();
             $token = $credential->tokens()->whereKey($patient->currentAccessToken()->id)->first();
-            abort_unless(SyntheticMonitoring::isSynthetic($participant) && $participant->status === 'AKTIF'
+            abort_unless(SyntheticMonitoring::supports($participant) && $participant->status === 'AKTIF'
                 && $credential->revoked_at === null && $token && $token->expires_at?->isFuture() && $token->can('api'), 401);
             $row = DB::table('synthetic_monitoring_cases')->where('id', $case)->where('participant_id', $participant->id)
                 ->lockForUpdate()->first();
@@ -235,7 +235,7 @@ class SyntheticMonitoringController extends Controller
                     $this->lockResearcher($request);
                     $participant = Participant::whereKey($candidate->id)->lockForUpdate()->firstOrFail();
                     $day = DailyCalendar::day($participant->tanggal_pulang, $now->toDateString());
-                    if ($participant->status !== 'AKTIF' || ! SyntheticMonitoring::isSynthetic($participant)
+                    if ($participant->status !== 'AKTIF' || ! SyntheticMonitoring::supports($participant)
                         || $day === null || $day < 3 || $day > 30) {
                         return false;
                     }
@@ -343,7 +343,7 @@ class SyntheticMonitoringController extends Controller
     {
         abort_unless(SyntheticMonitoring::enabled(), 404);
         $patient = $request->user();
-        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::isSynthetic($patient->participant), 403);
+        abort_unless($patient instanceof PatientCredential && SyntheticMonitoring::supports($patient->participant), 403);
 
         return $patient;
     }

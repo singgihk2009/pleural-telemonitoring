@@ -1,0 +1,31 @@
+# Research Final operator runbook
+
+Use a new release directory and separate MySQL host instance, volumes, database password, APP_KEY and backup destination. Keep UAT and rehearsal on their current routes. Record their current Git revisions, Nginx roots, server UUIDs and deployment checksums. Back up across distinct targets and validate restore on separate instances.
+
+1. Check out the reviewed SHA in the new release folder. Verify its clean status and checksum. Set `FINAL_ENV` to the mode-0600 operator configuration file containing independent keys. Keep collection, SMTP and smoke gates false.
+
+   ```sh
+   final() { docker compose --env-file "$FINAL_ENV" -f compose.research-final.yaml "$@"; }
+   final config --quiet
+   final up -d --wait mysql
+   final exec -T mysql sh -ec 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" "$MYSQL_DATABASE" -Nse "SELECT DATABASE(), @@server_uuid"'
+   ```
+
+   Compare UUIDs and schema; pin the new value in `FINAL_MYSQL_UUID`. The migration includes MySQL triggers. Use an administrator-approved migration account or temporarily allow trigger creation on this dedicated instance only and restore that server setting afterward. MySQL DDL can partially apply. Inspect the migration report before any retry.
+
+   ```sh
+   final up -d api
+   final exec -T api php artisan migrate --pretend --force
+   final exec -T api php artisan migrate --force
+   final exec -T api php artisan telenapas:final-verify-clean
+   final exec -T api php artisan telenapas:final-init-roles
+   final exec api php artisan telenapas:create-staff
+   ```
+
+2. With Node 24 and pinned pnpm, run `pnpm install --frozen-lockfile` and `VITE_API_BASE_URL=/api/v1 pnpm build`. Stage dist in a new Nginx root and proxy `/api/v1/` to `127.0.0.1:18043`. Check `nginx -t`, the restricted HTTPS preview, API health and disabled Final collection. Maintain separate UAT and rehearsal roots.
+3. On the separate disposable verification instance only, use synthetic fixtures and mocked or explicitly authorized test inboxes. Run the [database procedure](CLEAN-DATABASE-VERIFICATION.md) with researcher-approved data for handover. Log out staff used for publication and run the clean readiness check before enabling handover collection. Restore and verify the handover backup on an independent instance before cutover.
+4. Verify package history and the approved signer. The proposed package `id.telenapas.patient` and versionCode 1 require compatibility confirmation. Only after approval, in `apps/mobile` run `npx --yes eas-cli@latest build --platform android --profile research-final --non-interactive --wait`. Compare APK signer, package, SHA256, install and protocol behavior. Keep Research Pilot and Synthetic UAT credentials separate.
+5. After explicit operator approval, enable `FINAL_COLLECTION`. Verify the Final profile via HTTPS and confirm UAT and Research Pilot remain isolated. Cut over the specific Cloudflare and Nginx route. Run the configuration check and SMTP smoke in the isolated verification environment using its authorized test inbox. [SMTP runbook](../uat/PR-41.md)
+6. Configure and verify authorized staff in the final directory, then enable the SMTP gates and run the existing drain command from an operator-owned scheduled job with an exclusive host lock. Use `final exec -T api php artisan telenapas:drain-synthetic-notifications`. Monitor missing recipients, failures, uncertain outcomes and acknowledgement independently. WhatsApp outbound and FCM remain off.
+
+Rollback pauses final ingress and dispatch, disables collection, and restores the previous reviewed Nginx and app artifacts. Keep all Final database volumes. Restore a backup onto a separate instance, reconcile post-backup transactions, and re-pin its UUID before any authorized cutover. Do not route a Final APK to UAT or downgrade a signed APK by deleting device data.

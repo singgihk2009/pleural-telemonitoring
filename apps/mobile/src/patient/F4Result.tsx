@@ -6,6 +6,7 @@ import { emergency } from './nativeActions';
 import { Copy, HelpBar } from './ui';
 
 export function F4Result({ result, onDone }: { result: ClinicalResult; onDone(): void }) {
+  const final = process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true';
   const red = result.level === 'MERAH';
   const yellow = result.level === 'KUNING';
   const tint = red ? '#B7272D' : yellow ? '#F0AE00' : '#18794B';
@@ -15,7 +16,7 @@ export function F4Result({ result, onDone }: { result: ClinicalResult; onDone():
       <Copy accessibilityRole="header" style={[local.title, { color: ink }]}>{red ? 'PERHATIAN' : 'Terkirim'}</Copy>
     </View>
     <ScrollView contentContainerStyle={local.content}>
-      <Copy style={[local.badge, red && local.white]}>SIMULASI UAT</Copy>
+      {!final && <Copy style={[local.badge, red && local.white]}>SIMULASI UAT</Copy>}
       {red ? <>
         <Copy accessibilityRole="header" style={[local.emergency, local.white]}>SEGERA KE IGD</Copy>
         <Copy style={[local.text, local.white]}>atau telepon 119</Copy>
@@ -26,7 +27,7 @@ export function F4Result({ result, onDone }: { result: ClinicalResult; onDone():
           <Copy style={[local.title, local.white]}>Hubungi perawat</Copy>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onDone} style={local.action}>
-          <Copy style={[local.title, local.white]}>Tutup simulasi</Copy>
+          <Copy style={[local.title, local.white]}>{final ? 'Tutup' : 'Tutup simulasi'}</Copy>
         </Pressable>
       </> : <>
         <View style={[local.icon, { backgroundColor: tint }]}>
@@ -35,7 +36,7 @@ export function F4Result({ result, onDone }: { result: ClinicalResult; onDone():
         <Copy accessibilityRole="header" style={local.message}>{yellow ? 'Perawat akan menghubungi Anda.' : 'Isian harian Anda tersimpan.'}</Copy>
         <Copy style={local.text}>{yellow
           ? 'Mohon jaga ponsel tetap aktif. Bila perawat menjadwalkan, aplikasi mengingatkan Anda mengisi ulang 4 jam kemudian.'
-          : 'Hasil simulasi hanya mencerminkan nilai sesak yang Anda masukkan.'}</Copy>
+          : final ? 'Hasil hanya mencerminkan nilai sesak yang Anda masukkan.' : 'Hasil simulasi hanya mencerminkan nilai sesak yang Anda masukkan.'}</Copy>
         <Pressable accessibilityRole="button" onPress={onDone} style={[local.action, { backgroundColor: tint }]}>
           <Copy style={[local.title, { color: ink }]}>Selesai</Copy>
         </Pressable>

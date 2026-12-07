@@ -27,8 +27,8 @@ export function SyntheticIncidents({ session, onExpired }: { session: Session; o
     return () => controller.abort()
   }, [session.token, onExpired, page, reload])
   return <section className="form-section">
-    <h2>Laporan kejadian UAT</h2>
-    <p>Data sintetis untuk review peneliti.</p>
+    <h2>{session.researchFinalEnabled ? 'Laporan kejadian' : 'Laporan kejadian UAT'}</h2>
+    {!session.researchFinalEnabled && <p>Data sintetis untuk review peneliti.</p>}
     {failed ? <p role="alert">Laporan belum dapat dimuat.</p> : !results ? <p>Memuat laporan…</p>
       : results.data.length === 0 && <p>Belum ada laporan.</p>}
     {!failed && results?.data.map(row => <article key={row.submission_id}>

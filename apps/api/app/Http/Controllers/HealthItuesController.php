@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
+use App\Assessment\ResearchFinal;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
@@ -147,7 +148,7 @@ class HealthItuesController extends Controller
     {
         return match (true) {
             $day === null || $day < 30 => 'not_yet_eligible',
-            ! SyntheticUatPublication::isIsolated() || ! config('health_itues.collection_enabled') => 'collection_disabled',
+            ! (ResearchFinal::active() || (SyntheticUatPublication::isIsolated() && config('health_itues.collection_enabled'))) => 'collection_disabled',
             default => null,
         };
     }

@@ -3,6 +3,7 @@
 namespace App\Research;
 
 use App\Assessment\DailyCalendar;
+use App\Assessment\ResearchFinal;
 use App\Models\DailyEntry;
 use App\Models\Participant;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,10 @@ final class SyntheticResearchData
 
     public static function participants(): Builder
     {
+        if (ResearchFinal::configured()) {
+            return Participant::query()->whereRaw("UPPER(versi_consent) NOT LIKE 'SYNTHETIC-UAT%'");
+        }
+
         return Participant::query()->where('kode', 'like', 'SYN-UAT-%')->where('versi_consent', 'SYNTHETIC-UAT');
     }
 

@@ -248,6 +248,10 @@ test.each([true, false])('daily home uses discharge even when procedure is diffe
   await fireEvent.press(screen.getByRole('button', { name: 'Lanjut' }));
   await screen.findByText('Hari 1 dari 30');
   expect(screen.getByRole('button', { name: 'Isi VAS' })).toBeEnabled();
+  for (const name of ['Isi VAS', 'Lapor Kejadian', 'Isi Kuesioner Health-ITUES']) {
+    expect(screen.getByRole('button', { name })).toHaveStyle({ backgroundColor: '#1565C0' });
+    expect(screen.getByText(name)).toHaveStyle({ color: 'white' });
+  }
 });
 
 test('day 31 closes daily navigation and leaves final form available', async () => {

@@ -1,5 +1,7 @@
 <?php
 
+use App\Assessment\DailyInstrument;
+use App\Assessment\ResearchFinal;
 use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
 use App\Auth\ResearchRoleCode;
@@ -19,6 +21,11 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
 Artisan::command('telenapas:create-staff', function () {
+    if (ResearchFinal::configured() && ! ResearchFinal::enabled()) {
+        $this->error('Research Final is disabled or misconfigured.');
+
+        return 1;
+    }
     if (ResearchPilot::configured() && ! ResearchPilot::enabled()) {
         $this->error('Research pilot is disabled or misconfigured.');
 
@@ -155,3 +162,69 @@ Artisan::command('telenapas:email-retry {delivery} {--accept-duplicate-risk}', f
 
     return $queued ? 0 : 1;
 })->purpose('Requeue a failed delivery or an explicitly reviewed uncertain delivery');
+
+Artisan::command('telenapas:final-content-hash {path}', function () {
+    $payload = json_decode(file_get_contents($this->argument('path')), true, flags: JSON_THROW_ON_ERROR);
+    $this->line(ResearchFinal::digest($payload));
+})->purpose('Hash an authorized final publication payload without printing or importing it');
+
+Artisan::command('telenapas:final-init-roles', function () {
+    if (! ResearchFinal::enabled() || config('research_final.collection') || DB::table('responden')->exists()) {
+        $this->error('Use the pinned and empty Research Final database with collection disabled.');
+
+        return 1;
+    }
+
+    foreach (ResearchRoleCode::cases() as $role) {
+        ResearchRole::firstOrCreate(['kode' => $role->value]);
+    }
+    $this->info('Research role catalog initialized.');
+})->purpose('Initialize only the approved project role catalog');
+
+Artisan::command('telenapas:final-verify-clean {--ready} {--authorize}', function (EducationCatalog $education) {
+    if (! ResearchFinal::enabled() || config('research_final.collection')) {
+        $this->error('Verification requires the pinned Research Final database with collection disabled.');
+
+        return 1;
+    }
+    $masters = ['migrations', 'pengguna', 'user_roles', 'role_assignments', 'pengaturan', 'symptom_options',
+        'instrument_publications', 'education_topics', 'education_revisions', 'education_references',
+        'audit_log', 'auth_rate_limits', 'auth_rate_limit_locks'];
+    $tables = DB::table('information_schema.tables')->where('table_schema', ResearchFinal::DATABASE)
+        ->where('table_type', 'BASE TABLE')->pluck('TABLE_NAME');
+    $unexpected = $tables->reject(fn ($table) => in_array($table, $masters, true))
+        ->filter(fn ($table) => DB::table($table)->exists())->values();
+    if ($unexpected->isNotEmpty()) {
+        $this->error('Expected empty tables contain records: '.$unexpected->implode(', '));
+
+        return 1;
+    }
+    if ($this->option('authorize') && ! $this->option('ready')) {
+        $this->error('Specify --ready together with --authorize.');
+
+        return 1;
+    }
+    if ($this->option('ready')) {
+        $daily = app(DailyInstrument::class)->current();
+        $topics = $education->selected(true)->get();
+        if (! $daily || ! ResearchFinal::approvedHealthItues() || $topics->count() !== 2) {
+            $this->error('An authorized current Daily Assessment, Health-ITUES and two published education topics are required.');
+
+            return 1;
+        }
+        foreach ($topics as $topic) {
+            $content = (array) $topic + ['references' => $education->references($topic->id)];
+            if (! in_array($topic->topic_code, ['EDU-01', 'EDU-02'], true)
+                || ! ResearchFinal::allows($topic->topic_code, $education->publicationPayload($content, $topic->topic_code))) {
+                $this->error('Published education does not match authorized content.');
+
+                return 1;
+            }
+        }
+    }
+    if ($this->option('authorize')) {
+        AuditLog::create(['actor_id' => null, 'aksi' => ResearchFinal::ATTESTATION, 'entity_type' => 'research_final',
+            'entity_id' => ResearchFinal::attestationId(), 'terjadi_pada' => now(), 'metadata_redacted' => ['outcome_code' => 'CONSOLE_OPERATOR']]);
+    }
+    $this->info('Zero participant transactions verified.');
+})->purpose('Check the isolated Research Final database before handover');

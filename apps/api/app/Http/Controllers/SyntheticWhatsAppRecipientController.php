@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Assessment\ResearchFinal;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
 use App\Models\StaffUser;
@@ -71,7 +72,7 @@ final class SyntheticWhatsAppRecipientController extends Controller
 
     private function authorizeManagement(): void
     {
-        abort_unless(ClinicalRuleV2::enabled(), 404);
+        abort_unless(! ResearchFinal::configured() && ClinicalRuleV2::enabled(), 404);
         Gate::authorize('create', Participant::class);
     }
 }
