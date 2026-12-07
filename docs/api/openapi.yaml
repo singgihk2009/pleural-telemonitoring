@@ -804,9 +804,11 @@ paths:
   /api/v1/research/access:
     get:
       operationId: getEnrollmentAccess
-      summary: Check researcher enrollment access
-      description: Active PENELITI_UTAMA only; ADMIN_IT and all PENILAI_HASIL combinations remain denied,
-        regardless of blinding. No patient data returned.
+      summary: Resolve the staff workspace capability
+      description: Active principal researchers receive enrollment access. Eligible IT administrators
+        receive staff directory access in isolated Synthetic UAT and Research Final. Active standalone
+        monitoring and backup nurses receive monitoring-only access in enabled Research Final.
+        Assessors and patient principals cannot enter through this endpoint. No patient data returned.
       tags:
       - Enrollment
       security:
@@ -1725,7 +1727,8 @@ paths:
   /api/v1/research/synthetic-monitoring/{case}/contact:
     post:
       operationId: recordSyntheticV2Contact
-      summary: Record an explicit synthetic patient contact time
+      summary: Record an explicit patient contact time
+      description: Lead researcher, or active Research Final nurse with a current assignment to the case.
       security: *id001
       parameters:
       - name: case
@@ -1733,14 +1736,15 @@ paths:
         required: true
         schema: {type: string, format: uuid}
       responses:
-        '201': {description: Explicit synthetic event recorded and audited.}
+        '201': {description: Explicit monitoring event recorded and audited.}
         '403': {description: Staff scope disallows this operation.}
-        '404': {description: Isolated V2 or case unavailable.}
+        '404': {description: Isolated V2 or authorized case unavailable.}
         '409': {description: Case level or existing record does not allow this action.}
   /api/v1/research/synthetic-monitoring/{case}/repeat-schedule:
     post:
       operationId: scheduleSyntheticV2Repeat
-      summary: Set an explicit synthetic yellow reassessment time
+      summary: Set an explicit yellow reassessment time
+      description: Lead researcher, or active Research Final nurse with a current assignment to the case.
       security: *id001
       parameters:
       - name: case
@@ -1757,15 +1761,17 @@ paths:
               properties:
                 due_at: {type: string, format: date-time, description: Explicit future UTC timestamp with milliseconds.}
       responses:
-        '201': {description: Explicit synthetic event recorded and audited.}
+        '201': {description: Explicit monitoring event recorded and audited.}
         '403': {description: Staff scope disallows this operation.}
-        '404': {description: Isolated V2 or case unavailable.}
+        '404': {description: Isolated V2 or authorized case unavailable.}
         '409': {description: Case level or existing record does not allow this action.}
   /api/v1/research/synthetic-monitoring:
     get:
       operationId: syntheticMonitoringResearcher
-      summary: List synthetic monitoring results and follow-up
-      description: Lead researcher only. Filters use server records and all timestamps are UTC unless labeled WIB.
+      summary: List monitoring results and follow-up
+      description: Lead researcher, or active Research Final nurse. Nurse results and V2 counts
+        are restricted to current role-matched assignments. Nurse responses omit notification
+        delivery internals. Timestamps are UTC unless labeled WIB.
       security: *id001
       parameters:
       - name: level
@@ -1782,7 +1788,7 @@ paths:
         schema: {type: integer, minimum: 1}
       responses:
         '200':
-          description: Synthetic marker and paginated cases with coded participant, state, deadline and optional reassessment.
+          description: Profile marker and paginated cases with coded participant, state, deadline and optional reassessment.
           content:
             application/json:
               schema:
@@ -1790,6 +1796,9 @@ paths:
                 properties:
                   synthetic_uat: {const: true}
                   research_final: {const: true}
+                  has_assignments:
+                    type: boolean
+                    description: Present for Research Final nurse requests. Indicates whether any current role-matched assignments are visible.
                   data:
                     type: array
                     items:
@@ -1858,8 +1867,9 @@ paths:
   /api/v1/research/synthetic-monitoring/{case}/follow-up:
     post:
       operationId: syntheticMonitoringFollowUp
-      summary: Append the next synthetic follow-up state
-      description: Lead researcher only. Compare-and-set under lock, with immutable transition events and audit.
+      summary: Append the next monitoring follow-up state
+      description: Lead researcher, or active Research Final nurse with a current assignment to the case.
+        Compare-and-set under lock, with immutable transition events and audit.
       security: *id001
       parameters: *syntheticCase
       requestBody:
@@ -1873,13 +1883,13 @@ paths:
                 expected_step: {type: integer, minimum: 0, maximum: 2}
       responses:
         '200':
-          description: Synthetic marker and committed step and state.
+          description: Profile marker and committed step and state.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Disabled or unknown case.
+          description: Disabled or unavailable case, including a case outside the nurse assignment.
         '409':
           description: Stale or ineligible transition.
   /api/v1/research/synthetic-monitoring/missed:
@@ -3695,8 +3705,11 @@ components:
             can_manage_enrollment:
               type: boolean
             staff_directory_only:
+              type: boolean
+              description: Isolated technical access without enrollment permission. False for monitoring-only access.
+            monitoring_only:
               const: true
-              description: Isolated technical access without enrollment permission.
+              description: Present for eligible Research Final nurses. Enrollment and staff directory capabilities are both false.
     AssessmentAnswerInput:
       type: object
       additionalProperties: false

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Assessment\ResearchFinal;
 use App\Assessment\ResearchPilot;
 use App\Assessment\SyntheticUatPublication;
+use App\Auth\ParticipantAccess;
 use App\Auth\ResearchRoleCode;
 use App\Auth\SecurityAudit;
 use App\Models\Participant;
@@ -30,6 +31,14 @@ class EnrollmentController extends Controller
             && $actor->status === 'AKTIF' && $actor->hasRole(ResearchRoleCode::Administrator)
             && ! $actor->hasRole(ResearchRoleCode::Assessor) && ! $actor->hasRole(ResearchRoleCode::Patient)) {
             return response()->json(['data' => ['can_manage_enrollment' => false, 'staff_directory_only' => true, ...(ResearchFinal::enabled() ? ['research_final_enabled' => true] : [])]]);
+        }
+        if (app(ParticipantAccess::class)->monitoringNurse($actor) && ResearchFinal::enabled()) {
+            return response()->json(['data' => [
+                'can_manage_enrollment' => false,
+                'staff_directory_only' => false,
+                'monitoring_only' => true,
+                'research_final_enabled' => true,
+            ]]);
         }
         Gate::authorize('create', Participant::class);
 

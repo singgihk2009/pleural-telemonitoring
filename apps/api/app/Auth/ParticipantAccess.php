@@ -22,6 +22,16 @@ class ParticipantAccess
         return $actor instanceof StaffUser && $actor->status === 'AKTIF' && ! $this->blinded($actor) && ! $actor->hasRole(ResearchRoleCode::Administrator) && $actor->hasRole(ResearchRoleCode::Researcher);
     }
 
+    public function monitoringNurse(Authenticatable $actor): bool
+    {
+        return $actor instanceof StaffUser && $actor->status === 'AKTIF'
+            && ! $actor->hasRole(ResearchRoleCode::Administrator)
+            && ! $actor->hasRole(ResearchRoleCode::Researcher)
+            && ! $actor->hasRole(ResearchRoleCode::Assessor)
+            && ! $actor->hasRole(ResearchRoleCode::Patient)
+            && ($actor->hasRole(ResearchRoleCode::Nurse) || $actor->hasRole(ResearchRoleCode::BackupNurse));
+    }
+
     public function visible(Authenticatable $actor, Builder $query, AccessGrantScope $scope = AccessGrantScope::ClinicalRead): Builder
     {
         // TECHNICAL is never a patient-data read capability. Contact is independently scoped.
@@ -44,6 +54,13 @@ class ParticipantAccess
         if ($actor->hasRole(ResearchRoleCode::Researcher) || $actor->hasRole(ResearchRoleCode::Assessor)) {
             return $query;
         }
+
+        return $query->where('kelompok', 'INTERVENSI')->whereHas('assignments',
+            fn (Builder $assignment) => $this->activeNurseAssignments($actor, $assignment));
+    }
+
+    public function activeNurseAssignments(StaffUser $actor, Builder $assignment): Builder
+    {
         $nurseTypes = [];
         if ($actor->hasRole(ResearchRoleCode::Nurse)) {
             $nurseTypes[] = 'PEMANTAU';
@@ -52,9 +69,10 @@ class ParticipantAccess
             $nurseTypes[] = 'CADANGAN';
         }
 
-        return $query->where('kelompok', 'INTERVENSI')->whereHas('assignments', fn (Builder $assignment) => $assignment
-            ->where('pengguna_id', $actor->id)->whereIn('jenis', $nurseTypes)
-            ->where('mulai_pada', '<=', now()->format('Y-m-d H:i:s.u'))->where(fn (Builder $end) => $end->whereNull('berakhir_pada')->orWhere('berakhir_pada', '>', now()->format('Y-m-d H:i:s.u'))));
+        $now = now()->format('Y-m-d H:i:s.u');
+
+        return $assignment->where('pengguna_id', $actor->id)->whereIn('jenis', $nurseTypes)
+            ->where('mulai_pada', '<=', $now)->where(fn (Builder $end) => $end->whereNull('berakhir_pada')->orWhere('berakhir_pada', '>', $now));
     }
 
     public function monitoringVisible(Authenticatable $actor, Builder $query, bool $staffOnly = false): Builder

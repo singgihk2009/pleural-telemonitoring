@@ -88,14 +88,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-async function signIn() {
+async function signIn(heading = 'Partisipan penelitian') {
   render(<App />)
   fireEvent.change(screen.getByLabelText('Email staf'), {
     target: { value: 'synthetic@example.invalid' },
   })
   fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'synthetic-password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Masuk ke ruang penelitian' }))
-  await screen.findByRole('heading', { name: 'Partisipan penelitian' })
+  await screen.findByRole('heading', { name: heading })
 }
 async function newForm() {
   fireEvent.click(screen.getByRole('button', { name: 'Daftarkan partisipan' }))
@@ -487,4 +487,81 @@ test('explicit logout remains available while a credential write is pending and 
   expect(calls.some(c => c.method === 'PATCH')).toBe(false)
   expect(screen.queryByRole('region', { name: 'PIN Android berhasil diterbitkan' })).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+const nurseWorkspace = 'Ruang pemantauan perawat'
+const monitoringPath = '/research/synthetic-monitoring'
+const nurseAccess = {
+  can_manage_enrollment: false, staff_directory_only: false, monitoring_only: true, research_final_enabled: true,
+}
+const monitoringCase = {
+  id: '00000000-0000-0000-0000-000000000008', participant_code: 'SYN-FINAL-ASSIGNED',
+  level: 'KUNING', step: 0, state: 'BARU', date_wib: '2026-12-07',
+  rules: ['ABSOLUTE_VAS'], rule_version: 'CLINICAL-VAS-V2', email_deliveries: [],
+}
+function nursePage(data: typeof monitoringCase[], hasAssignments = true) {
+  return json({ research_final: true, clinical_rule_v2: true, has_assignments: hasAssignments,
+    data, meta: { current_page: 1, last_page: 1 } })
+}
+
+test('nurse signs in without enrollment access, sees the assignment empty state and can log out', async () => {
+  overrides = path => {
+    if (path === '/research/access') return json({ data: nurseAccess })
+    if (path === monitoringPath) return nursePage([], false)
+  }
+  await signIn(nurseWorkspace)
+  await screen.findByText('Belum ada peserta dalam penugasan Anda.')
+  expect(calls.map(({ path, method }) => [method, path])).toEqual([
+    ['POST', '/auth/staff/login'], ['GET', '/research/access'], ['GET', monitoringPath],
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
+  await screen.findByText('Anda telah keluar dari ruang penelitian.')
+  expect(screen.queryByRole('heading', { name: nurseWorkspace })).toBeNull()
+  expect(calls.at(-1)).toMatchObject({
+    method: 'POST', path: '/auth/logout', options: { headers: { Authorization: `Bearer ${token}` } },
+  })
+})
+
+test('nurse can act on displayed cases and sees no enrollment, administration or export controls', async () => {
+  const followUp = `${monitoringPath}/${monitoringCase.id}/follow-up`
+  overrides = path => {
+    if (path === '/research/access') return json({ data: nurseAccess })
+    if (path === monitoringPath) return nursePage([monitoringCase])
+    if (path === followUp) return json({ research_final: true, state: 'DIKONFIRMASI' })
+  }
+  await signIn(nurseWorkspace)
+  await screen.findByText(/SYN-FINAL-ASSIGNED/)
+  expect(screen.getByRole('button', { name: 'Catat kontak pasien sekarang' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Simpan jadwal manual' })).toBeTruthy()
+  expect(screen.queryByText(/partisipan penelitian|daftarkan partisipan|kredensial|publikasi|pengaturan penelitian|kelola staf|ekspor|simulasi|sintetis|\bUAT\b/i)).toBeNull()
+  expect(screen.queryByText(/status pengiriman/i)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Konfirmasi' }))
+  await screen.findByText('Status DIKONFIRMASI.')
+  expect(calls.find(call => call.path === followUp)).toMatchObject({ method: 'POST', data: { expected_step: 0 } })
+  expect(calls.every(call => call.path === '/auth/staff/login' || call.path === '/research/access'
+    || call.path === monitoringPath || call.path === followUp)).toBe(true)
+})
+
+test.each([401, 403])('nurse workspace clears displayed cases when server returns %s', async status => {
+  let revoked = false
+  overrides = path => {
+    if (path === '/research/access') return json({ data: nurseAccess })
+    if (path === monitoringPath) return revoked ? json({}, status) : nursePage([monitoringCase])
+  }
+  await signIn(nurseWorkspace)
+  await screen.findByText(/SYN-FINAL-ASSIGNED/)
+  revoked = true
+  fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
+  await screen.findByRole('heading', { name: 'Selamat datang kembali' })
+  expect(screen.queryByText(/SYN-FINAL-ASSIGNED/)).toBeNull()
+})
+
+test('nurse workspace rejects a Synthetic UAT monitoring response', async () => {
+  overrides = path => {
+    if (path === '/research/access') return json({ data: nurseAccess })
+    if (path === monitoringPath) return json({ synthetic_uat: true, data: [monitoringCase] })
+  }
+  await signIn(nurseWorkspace)
+  await screen.findByText('Monitoring belum dapat dimuat.')
+  expect(screen.queryByText(/SYN-FINAL-ASSIGNED/)).toBeNull()
 })

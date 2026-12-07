@@ -41,12 +41,18 @@ function Login({ onSignedIn, notice }: { onSignedIn: (session: Session) => void;
         { email: email.trim(), password },
       )
       token = response.access_token
-      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean; research_final_enabled?: boolean; staff_directory_only?: boolean } }>(
+      const access = await request<{ data: { can_manage_enrollment: boolean; synthetic_profile_enabled?: boolean; research_final_enabled?: boolean; staff_directory_only?: boolean; monitoring_only?: boolean } }>(
         '/research/access',
         token,
       )
-      if (!access.data.can_manage_enrollment && !access.data.staff_directory_only) throw new ApiError(403)
-      onSignedIn({ token, expiresAt: response.expires_at, syntheticProfileEnabled: access.data.synthetic_profile_enabled, researchFinalEnabled: access.data.research_final_enabled, staffDirectoryOnly: access.data.staff_directory_only })
+      const { data } = access
+      const monitoringOnly = data.monitoring_only === true
+      if (monitoringOnly ? data.research_final_enabled !== true || data.can_manage_enrollment || data.staff_directory_only
+        : !data.can_manage_enrollment && !data.staff_directory_only) throw new ApiError(403)
+      onSignedIn({
+        token, expiresAt: response.expires_at, syntheticProfileEnabled: data.synthetic_profile_enabled,
+        researchFinalEnabled: data.research_final_enabled, staffDirectoryOnly: data.staff_directory_only, monitoringOnly,
+      })
     } catch (failure) {
       if (token) await request('/auth/logout', token, 'POST').catch(() => undefined)
       setError(
@@ -623,7 +629,11 @@ export default function App() {
     setNotice(message)
   }
   return session ? (
-    session.staffDirectoryOnly ? <main className="form-section">
+    session.monitoringOnly ? <main className="form-section">
+      <h1>Ruang pemantauan perawat</h1>
+      <button type="button" onClick={() => {void logout()}}>Keluar</button>
+      <SyntheticMonitoring key={session.token} session={session} onExpired={expired} />
+    </main> : session.staffDirectoryOnly ? <main className="form-section">
       <button type="button" onClick={() => {void logout()}}>Keluar</button>
       <StaffDirectory session={session} onExpired={expired}/>
     </main> : <Workspace session={session} onExpired={expired} onLogout={logout} />

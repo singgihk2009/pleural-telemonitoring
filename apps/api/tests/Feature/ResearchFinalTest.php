@@ -27,6 +27,108 @@ use Tests\TestCase;
 
 final class ResearchFinalTest extends TestCase
 {
+    private function assertNurseWorkspace(StaffUser $nurse, StaffUser $researcher): void
+    {
+        $access = '/api/v1/research/access';
+        $monitor = '/api/v1/research/synthetic-monitoring';
+        $staffWith = function (string $role): StaffUser {
+            $staff = StaffUser::factory()->create();
+            $staff->roles()->attach(ResearchRole::firstOrCreate(['kode' => $role]));
+
+            return $staff;
+        };
+        $call = function ($actor, string $method, string $path, array $body = []) {
+            Auth::forgetGuards();
+
+            return $this->json($method, $path, $body, [
+                'Authorization' => 'Bearer '.$actor->createToken('nurse-workspace-fixture', ['api'], now()->addHour())->plainTextToken,
+                'X-TeleNapas-Mode' => 'research-final',
+            ]);
+        };
+        $call($staffWith('ADMIN_IT'), 'GET', $access)->assertOk()
+            ->assertJsonPath('data.staff_directory_only', true)->assertJsonPath('data.can_manage_enrollment', false);
+        $call($researcher, 'GET', $access)->assertOk()->assertJsonPath('data.can_manage_enrollment', true);
+        $backup = $staffWith('PERAWAT_CADANGAN');
+        $backup->update(['password_hash' => 'disposable-nurse-fixture-password']);
+        Auth::forgetGuards();
+        $loginToken = $this->postJson('/api/v1/auth/staff/login', [
+            'email' => $backup->email, 'password' => 'disposable-nurse-fixture-password',
+        ])->assertOk()->json('access_token');
+        $loginHeaders = ['Authorization' => 'Bearer '.$loginToken];
+        Auth::forgetGuards();
+        $this->getJson($access, $loginHeaders)->assertOk()->assertJsonPath('data.monitoring_only', true);
+        Auth::forgetGuards();
+        $this->postJson('/api/v1/auth/logout', [], $loginHeaders)->assertOk();
+        Auth::forgetGuards();
+        $this->getJson($access, $loginHeaders)->assertUnauthorized();
+
+        foreach ([$nurse, $backup] as $actor) {
+            $call($actor, 'GET', $access)->assertOk()->assertExactJson(['data' => [
+                'can_manage_enrollment' => false, 'staff_directory_only' => false,
+                'monitoring_only' => true, 'research_final_enabled' => true,
+            ]]);
+        }
+        $call($backup, 'GET', $monitor)->assertOk()
+            ->assertJsonPath('has_assignments', false)->assertJsonCount(0, 'data');
+
+        $assessor = $staffWith('PENILAI_HASIL');
+        $assessor->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_PEMANTAU']));
+        $call($assessor, 'GET', $access)->assertForbidden();
+        $call($assessor, 'GET', $monitor)->assertForbidden();
+
+        $assigned = Participant::where('kode', 'P001')->firstOrFail();
+        $other = Participant::where('kode', 'EFUSI-01')->firstOrFail();
+        $case = DB::table('synthetic_monitoring_cases')->where('participant_id', $assigned->id)->value('id');
+        $otherCase = DB::table('synthetic_monitoring_cases')->where('participant_id', $other->id)->value('id');
+        ParticipantAssignment::factory()->create([
+            'responden_id' => $other->id, 'pengguna_id' => $nurse->id, 'jenis' => 'CADANGAN',
+            'mulai_pada' => now()->subHour(), 'berakhir_pada' => now()->addHour(),
+        ]);
+        $backupAssignment = ParticipantAssignment::factory()->create([
+            'responden_id' => $other->id, 'pengguna_id' => $backup->id, 'jenis' => 'CADANGAN',
+            'mulai_pada' => now()->subHour(), 'berakhir_pada' => now()->addHour(),
+        ]);
+        $call($backup, 'GET', $monitor)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $otherCase);
+        $dashboard = $call($nurse, 'GET', $monitor)->assertOk()->assertJsonPath('research_final', true)
+            ->assertJsonMissingPath('synthetic_uat')->assertJsonPath('has_assignments', true)
+            ->assertJsonPath('v2_counts', ['HIJAU' => 0, 'KUNING' => 1, 'MERAH' => 1])
+            ->assertJsonCount(2, 'data')->assertJsonMissingPath('data.0.email_deliveries');
+        $this->assertEqualsCanonicalizing(['P001', 'A/2026/001'], array_column($dashboard->json('data'), 'participant_code'));
+
+        $call(PatientCredential::findOrFail($assigned->id), 'GET', $access)->assertForbidden();
+        $call($nurse, 'GET', '/api/v1/participants/'.$other->id.'/classifications')->assertForbidden();
+        foreach ([
+            ['POST', '/research/participants'], ['PATCH', '/research/participants/'.$assigned->id],
+            ['POST', '/participants/'.$assigned->id.'/credentials'], ['DELETE', '/participants/'.$assigned->id.'/credentials'],
+            ['POST', '/research/daily-instruments/publish'], ['PUT', '/research/education/EDU-01'],
+            ['GET', '/research/synthetic-data/exports/participants'], ['POST', '/research/synthetic-monitoring/missed'],
+        ] as [$method, $path]) {
+            $call($nurse, $method, '/api/v1'.$path)->assertForbidden();
+        }
+        $due = ['due_at' => now()->utc()->addHour()->format('Y-m-d\TH:i:s.v\Z')];
+        foreach (['contact' => [], 'repeat-schedule' => $due, 'follow-up' => ['expected_step' => 0]] as $action => $body) {
+            $call($nurse, 'POST', "$monitor/$otherCase/$action", $body)->assertNotFound();
+        }
+        $call($nurse, 'POST', "$monitor/$case/contact")->assertCreated();
+        $call($nurse, 'POST', "$monitor/$case/repeat-schedule", $due)->assertCreated();
+        $call($nurse, 'POST', "$monitor/$case/follow-up", ['expected_step' => 0])->assertOk();
+        $call($nurse, 'POST', "$monitor/$case/follow-up", ['expected_step' => 0])->assertConflict();
+        foreach (['contacted_at', 'due_at', 'follow_up'] as $action) {
+            $this->assertDatabaseHas('audit_log', ['aksi' => 'synthetic_monitoring.'.$action, 'entity_id' => $case]);
+        }
+        $backupAssignment->update(['berakhir_pada' => now()]);
+        $call($backup, 'GET', $monitor)->assertOk()->assertJsonPath('has_assignments', false)->assertJsonCount(0, 'data');
+        $call($backup, 'POST', "$monitor/$otherCase/contact")->assertNotFound();
+
+        $inactive = $staffWith('PERAWAT_PEMANTAU');
+        $inactive->update(['status' => 'NONAKTIF']);
+        $call($inactive, 'GET', $access)->assertUnauthorized();
+        config(['research_final.collection' => false]);
+        $call($nurse, 'GET', $monitor)->assertNotFound();
+        $call($nurse, 'POST', "$monitor/$case/contact")->assertNotFound();
+        config(['research_final.collection' => true]);
+    }
+
     public function test_final_header_does_not_switch_another_environment(): void
     {
         $this->getJson('/api/v1/research-final/profile', ['X-TeleNapas-Mode' => 'research-final'])->assertStatus(503);
@@ -213,9 +315,7 @@ final class ResearchFinalTest extends TestCase
             $this->assertCount(3, array_filter($subjects, fn ($s) => str_contains($s, 'merah')));
             $this->assertStringNotContainsString('UAT', implode(' ', $subjects));
 
-            Sanctum::actingAs($nurse, ['api']);
-            $this->getJson('/api/v1/research/synthetic-monitoring')->assertForbidden();
-            $this->getJson('/api/v1/research/access')->assertForbidden();
+            $this->assertNurseWorkspace($nurse, $staff);
             Sanctum::actingAs($staff, ['api']);
             $this->getJson('/api/v1/research/synthetic-monitoring')->assertOk()->assertJsonCount(6, 'data')
                 ->assertJsonPath('research_final', true)->assertJsonMissingPath('synthetic_uat');
