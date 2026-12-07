@@ -6,13 +6,23 @@ use App\Assessment\DailyCalendar;
 use App\Assessment\DailyInstrument;
 use App\Assessment\ResearchFinal;
 use App\Models\Participant;
+use App\Models\ParticipantAssignment;
 use App\Models\PatientCredential;
 use App\Models\ResearchRole;
 use App\Models\StaffUser;
+use App\Notifications\StaffDestinations;
+use App\Notifications\SyntheticAlertEmail;
+use App\Notifications\SyntheticAlertNotifications;
+use Carbon\CarbonImmutable;
+use Illuminate\Mail\SentMessage;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use Mockery;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Tests\TestCase;
 
 final class ResearchFinalTest extends TestCase
@@ -25,6 +35,11 @@ final class ResearchFinalTest extends TestCase
 
     public function test_master_data_requires_exact_content_and_a_non_test_reference(): void
     {
+        $decode = fn ($name) => json_decode(file_get_contents(resource_path('instruments/'.$name)), true, flags: JSON_THROW_ON_ERROR);
+        $health = $decode('health-itues-v1.0.json') + $decode('health-itues-response-v1.json');
+        $this->assertCount(20, array_merge(...array_column($health['subscales'], 'items')));
+        $this->assertSame('145946981b1c3f62dcf4c48d0b5f264ecf186e940ce906c18331d1a4c9c38508',
+            hash('sha256', json_encode($health, JSON_THROW_ON_ERROR)));
         $questions = array_map(fn ($number) => ['code' => sprintf('Q%02d', $number), 'required' => false], range(1, 8));
         $this->assertTrue(ResearchFinal::acceptsDaily($questions));
         $this->assertFalse(ResearchFinal::acceptsDaily(array_reverse($questions)));
@@ -49,7 +64,7 @@ final class ResearchFinalTest extends TestCase
         DB::beginTransaction();
         try {
             app()->instance('env', 'research-final');
-            $this->travelTo(now()->startOfSecond());
+            $this->travelTo(CarbonImmutable::parse('2026-12-07 07:50:00', 'Asia/Jakarta'));
             $proof = ['version' => '1.0', 'approval_reference' => 'FR-UNIT-FIXTURE',
                 'definition_sha256' => hash_file('sha256', resource_path('instruments/health-itues-v1.0.json')),
                 'contract_sha256' => hash_file('sha256', resource_path('instruments/health-itues-response-v1.json'))];
@@ -97,6 +112,22 @@ final class ResearchFinalTest extends TestCase
             $this->getJson('/api/v1/synthetic-uat/profile')->assertNotFound();
             $this->getJson('/api/v1/research-pilot/profile', ['X-TeleNapas-Mode' => 'research-pilot'])->assertStatus(503);
 
+            config(['health_itues.collection_enabled' => false, 'telenapas_notifications.in_app' => true,
+                'telenapas_notifications.email' => true, 'telenapas_notifications.email_mode' => 'smtp',
+                'telenapas_notifications.smtp_enabled' => true,
+                'mail.mailers.telenapas_gmail.username' => 'sender@example.org',
+                'mail.mailers.telenapas_gmail.password' => str_repeat('x', 16)]);
+            $nurse = StaffUser::factory()->create();
+            $nurse->roles()->attach(ResearchRole::firstOrCreate(['kode' => 'PERAWAT_PEMANTAU']));
+            $researchInbox = 'research-fixture@example.org';
+            $nurseInbox = 'nurse-fixture@example.org';
+            foreach ([[$staff, $researchInbox], [$nurse, $nurseInbox]] as [$employee, $address]) {
+                DB::table('staff_notification_emails')->insert([
+                    'staff_id' => $employee->id, 'notification_email' => Crypt::encryptString($address),
+                    'destination_key' => StaffDestinations::digest($address), 'is_active' => true, 'verified_at' => now(),
+                    'verified_by' => $staff->id, 'created_by' => $staff->id, 'updated_by' => $staff->id,
+                ]);
+            }
             foreach ([
                 ['001', 0, 'HIJAU'], ['R-001', 39, 'HIJAU'], ['P001', 40, 'KUNING'],
                 ['EFUSI-01', 69, 'KUNING'], ['A/2026/001', 70, 'MERAH'], ['Responden 01', 100, 'MERAH'],
@@ -107,6 +138,10 @@ final class ResearchFinalTest extends TestCase
                 $person = $this->postJson('/api/v1/research/participants', $payload)->assertCreated()
                     ->assertJsonPath('data.kode', $code)->json('data.id');
                 $this->postJson('/api/v1/research/participants', $payload)->assertUnprocessable();
+                if ($code === 'P001') {
+                    ParticipantAssignment::factory()->create(['responden_id' => $person, 'pengguna_id' => $nurse->id,
+                        'jenis' => 'PEMANTAU', 'mulai_pada' => now()->utc()->subHour()]);
+                }
                 PatientCredential::factory()->create(['responden_id' => $person, 'pin_hash' => '123456']);
                 Auth::forgetGuards();
                 $access = $this->postJson('/api/v1/auth/patient/login', ['code' => $code, 'pin' => '123456'], $headers)->assertOk()->json('access_token');
@@ -119,12 +154,47 @@ final class ResearchFinalTest extends TestCase
                     'calendar_policy' => DailyCalendar::DISCHARGE, 'study_day' => 1, 'vas_mm' => $vas, 'filled_by' => 'KELUARGA',
                     'device_created_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'), 'answers' => []];
                 $this->postJson('/api/v1/patient/assessments', $entry, $patientHeaders)->assertCreated()
-                    ->assertJsonPath('data.clinical_result.level', $expectedLevel);
+                    ->assertJsonPath('data.clinical_result.level', $expectedLevel)
+                    ->assertJsonPath('data.clinical_result.research_final', true)->assertJsonMissingPath('data.clinical_result.synthetic_uat');
                 $this->postJson('/api/v1/patient/assessments', $entry, $patientHeaders)->assertOk()->assertJsonPath('replayed', true);
                 Auth::forgetGuards();
             }
+            $staged = DB::table('synthetic_notification_deliveries as d')->join('synthetic_monitoring_cases as c', 'c.id', '=', 'd.case_id');
+            $this->assertSame(0, (clone $staged)->where('c.level', 'HIJAU')->count());
+            $this->assertSame(3, (clone $staged)->where('c.level', 'KUNING')->count());
+            $this->assertSame(2, (clone $staged)->where('c.level', 'MERAH')->count());
+            $this->assertSame(1, (clone $staged)->where('d.staff_id', $nurse->id)->count());
+
+            $mailer = Mockery::mock();
+            $researchMail = Mockery::mock();
+            $nurseMail = Mockery::mock();
+            Mail::shouldReceive('mailer')->with('telenapas_gmail')->andReturn($mailer);
+            $mailer->shouldReceive('to')->with($researchInbox)->times(5)->andReturn($researchMail);
+            $mailer->shouldReceive('to')->with($nurseInbox)->once()->andReturn($nurseMail);
+            $researchMail->shouldReceive('send')->once()->andThrow(new UnexpectedResponseException('Fixture temporary refusal', 451));
+            $subjects = [];
+            $accepted = function (SyntheticAlertEmail $message) use (&$subjects): SentMessage {
+                $subjects[] = $message->build()->subject;
+
+                return Mockery::mock(SentMessage::class);
+            };
+            $researchMail->shouldReceive('send')->times(4)->andReturnUsing($accepted);
+            $nurseMail->shouldReceive('send')->once()->andReturnUsing($accepted);
+            $worker = app(SyntheticAlertNotifications::class);
+            $this->assertSame(5, $worker->drainEmail());
+            $this->assertDatabaseHas('synthetic_notification_deliveries', ['status' => 'PENDING', 'failure_code' => 'TEMPORARY_REFUSAL', 'attempts' => 1]);
+            $this->assertSame(0, $worker->drainEmail());
+            $this->travel(30)->seconds();
+            $this->assertSame(1, $worker->drainEmail());
+            $this->assertSame(0, $worker->drainEmail());
+            $this->assertSame(5, DB::table('synthetic_notification_deliveries')->where('status', 'ACCEPTED')->count());
+            $this->assertCount(3, array_filter($subjects, fn ($s) => str_contains($s, 'kuning')));
+            $this->assertCount(2, array_filter($subjects, fn ($s) => str_contains($s, 'merah')));
+            $this->assertStringNotContainsString('UAT', implode(' ', $subjects));
+
             Sanctum::actingAs($staff, ['api']);
-            $this->getJson('/api/v1/research/synthetic-monitoring')->assertOk()->assertJsonCount(6, 'data');
+            $this->getJson('/api/v1/research/synthetic-monitoring')->assertOk()->assertJsonCount(6, 'data')
+                ->assertJsonPath('research_final', true)->assertJsonMissingPath('synthetic_uat');
             $this->getJson('/api/v1/research/synthetic-data/health-itues-preview')->assertNotFound();
             $this->getJson('/api/v1/research/synthetic-whatsapp/recipients')->assertNotFound();
             $outcome = $this->postJson('/api/v1/research/synthetic-data/participant-discharge', ['participant_code' => 'A/2026/001']);
@@ -135,14 +205,42 @@ final class ResearchFinalTest extends TestCase
             $credential = PatientCredential::factory()->create(['responden_id' => $day30->id]);
             Auth::forgetGuards();
             $finalBearer = ['Authorization' => 'Bearer '.$credential->createToken('final-fixture', ['api'], now()->addHour())->plainTextToken];
+            $endpoint = '/api/v1/patient/synthetic-communication/inbox';
+            $inboxHeaders = $headers + $finalBearer;
+            $inbox = $this->postJson($endpoint, [], $inboxHeaders)->assertOk()
+                ->assertJsonPath('research_final', true)->assertJsonMissingPath('synthetic_uat')
+                ->assertJsonCount(0, 'data');
+            $planned = collect($inbox->json('schedule'))->firstWhere('kind', 'HEALTH_ITUES');
+            $this->assertNotNull($planned);
+            $this->assertSame('2026-12-07T01:00:00.000000Z', $planned['due_at']);
+            $this->postJson($endpoint, [], $inboxHeaders)->assertJsonFragment($planned);
+            $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Asia/Jakarta'));
+            $this->postJson($endpoint, [], $inboxHeaders)->assertOk()->assertJsonPath('schedule', []);
+            $delivered = $this->postJson($endpoint, [], $inboxHeaders)->assertOk()->json('data');
+            $items = collect($delivered)->where('kind', 'HEALTH_ITUES')->values();
+            $this->assertCount(1, $items);
+            $this->assertSame($planned['id'], $items[0]['id']);
+            $this->assertSame('IN_APP_AVAILABLE', $items[0]['delivery_status']);
+            $this->postJson($endpoint.'/'.$planned['id'].'/read', [], $inboxHeaders)->assertOk()
+                ->assertJsonPath('research_final', true)->assertJsonMissingPath('synthetic_uat');
             $health = $this->getJson('/api/v1/patient/health-itues/status', $headers + $finalBearer)->assertOk()
                 ->assertJsonPath('data.study_day', 30)->assertJsonPath('data.can_submit', true);
             $this->postJson('/api/v1/patient/health-itues/responses', [
                 'submission_id' => $health->json('data.submission_id'), 'version' => '1.0',
                 'contract_version' => $health->json('data.instrument.contract_version'), 'answers' => ['S01' => 5, 'S02' => null],
             ], $headers + $finalBearer)->assertCreated()->assertJsonPath('data.answers', ['S01' => 5]);
+            $this->postJson($endpoint, [], $inboxHeaders)->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('schedule', []);
+            $late = Participant::factory()->create(['kode' => 'Kuesioner terlambat', 'versi_consent' => 'FR-FIXTURE',
+                'tanggal_pulang' => now('Asia/Jakarta')->subDays(31)->toDateString()]);
+            $lateCredential = PatientCredential::factory()->create(['responden_id' => $late->id]);
+            Auth::forgetGuards();
+            $lateToken = $lateCredential->createToken('final-fixture', ['api'], now()->addHour())->plainTextToken;
+            $this->postJson($endpoint, [], $headers + ['Authorization' => 'Bearer '.$lateToken])->assertOk()
+                ->assertJsonCount(0, 'data')->assertJsonPath('schedule', []);
+            Auth::forgetGuards();
             $this->getJson('/api/v1/patient/assessments/status', $finalBearer)->assertForbidden();
             config(['research_final.collection' => false]);
+            $this->postJson($endpoint, [], $inboxHeaders)->assertForbidden();
             $this->getJson('/api/v1/patient/assessments/status', $headers + $finalBearer)->assertForbidden();
             config(['research_final.collection' => true]);
             Auth::forgetGuards();

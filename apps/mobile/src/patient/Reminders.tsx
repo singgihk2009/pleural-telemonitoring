@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AppState, Platform } from 'react-native';
 import { router, usePathname } from 'expo-router';
-import { ApiError } from './api';
+import { ApiError, matchesResearchProfile } from './api';
 import { usePatient } from './context';
 import { communicationPath } from './SyntheticCommunication';
 import { exclusive } from './offline/core';
@@ -12,7 +12,7 @@ const routes = { DAILY: '/daily', VAS_REPEAT: '/repeat', HEALTH_ITUES: '/final' 
 const labels = { DAILY: 'Asesmen harian', VAS_REPEAT: 'VAS ulang', HEALTH_ITUES: 'Penilaian akhir Health-ITUES' };
 type Kind = keyof typeof labels;
 type Plan = { id: string; kind: Kind; due_at: string };
-type Inbox = { synthetic_uat: boolean; data: (Plan & { read_at: string | null; delivery_status: string })[];
+type Inbox = { synthetic_uat?: boolean; research_final?: boolean; data: (Plan & { read_at: string | null; delivery_status: string })[];
   schedule: Plan[]; meta: { last_page: number } };
 const reminder = createContext<{ enable(): Promise<void>; refresh(): void; state: string } | null>(null);
 const isKind = (kind: unknown): kind is Kind => typeof kind === 'string' && Object.hasOwn(routes, kind);
@@ -32,15 +32,17 @@ export async function reconcileLocal(notifications: NativeNotifications, plan: P
     if (!active()) return;
     if (!keys.has(item.identifier)) await notifications.cancelScheduledNotificationAsync(item.identifier);
   }
+  const scheduled = new Set(ours.map(item => item.identifier));
   for (const item of future) {
     if (!active()) return;
-    if (ours.some(existing => existing.identifier === item.id)) continue;
+    if (scheduled.has(item.id)) continue;
     await notifications.scheduleNotificationAsync({
       identifier: item.id,
       content: { title: process.env.EXPO_PUBLIC_RESEARCH_FINAL === 'true' ? 'TeleNapas' : 'TeleNapas · UAT', body: 'Buka aplikasi untuk melihat pengingat.',
         data: { source, kind: item.kind }, sound: false },
       trigger: { type: notifications.SchedulableTriggerInputTypes.DATE, date: new Date(item.due_at), channelId: source },
     });
+    scheduled.add(item.id);
   }
 }
 
@@ -112,7 +114,7 @@ export function ReminderRuntime({ children }: PropsWithChildren) {
         return;
       }
       const result = await api<Inbox>(communicationPath + '/inbox', {});
-      if (!result.synthetic_uat) throw new Error('Unexpected profile');
+      if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
       await reconcileLocal(notifications, result.schedule, () => active && current.current === token);
       if (active) setState(result.schedule.length
         ? 'Pengingat diminta. Periksa pengaturan pemberitahuan ponsel.'
@@ -157,7 +159,7 @@ export function NotificationInbox() {
   useEffect(() => {
     let active = true;
     void api<Inbox>(communicationPath + `/inbox?page=${page}`, {}).then(result => {
-      if (!result.synthetic_uat) throw new Error('Unexpected profile');
+      if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
       if (active) { setData(result); setError(''); }
     }).catch(() => { if (active) setError('Kotak masuk belum dapat dimuat.'); });
     return () => { active = false; };
@@ -167,9 +169,9 @@ export function NotificationInbox() {
     setBusy(true);
     try {
       if (!item.read_at) {
-        const saved = await api<{ synthetic_uat: boolean; data: { id: string; read_at: string } }>(
+        const saved = await api<{ synthetic_uat?: boolean; research_final?: boolean; data: { id: string; read_at: string } }>(
           communicationPath + `/inbox/${encodeURIComponent(item.id)}/read`, {});
-        if (!saved.synthetic_uat || saved.data?.id !== item.id || !Number.isFinite(Date.parse(saved.data.read_at))) {
+        if (!matchesResearchProfile(saved) || saved.data?.id !== item.id || !Number.isFinite(Date.parse(saved.data.read_at))) {
           throw new Error('Unverified read receipt');
         }
         setData(current => current ? { ...current, data: current.data.map(row => row.id === item.id

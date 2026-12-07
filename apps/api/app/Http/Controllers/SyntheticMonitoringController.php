@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Assessment\DailyCalendar;
+use App\Assessment\ResearchFinal;
 use App\Auth\SecurityAudit;
 use App\Communication\SyntheticCommunication;
 use App\Models\Participant;
@@ -72,7 +73,7 @@ class SyntheticMonitoringController extends Controller
             ->groupBy('level')->pluck(DB::raw('COUNT(*)'), 'level') : collect();
         $audit->record($request, 'synthetic_monitoring.viewed', 'AUTHORIZED', entityType: 'synthetic_monitoring');
 
-        return response()->json(['synthetic_uat' => true, 'clinical_rule_v2' => $v2,
+        return response()->json([...ResearchFinal::responseProfile(), 'clinical_rule_v2' => $v2,
             ...($v2 ? ['v2_counts' => array_replace(['HIJAU' => 0, 'KUNING' => 0, 'MERAH' => 0], $counts->all())] : []),
             'data' => $page->getCollection()->map(fn ($row) => [
                 ...$this->projection($row), 'participant_code' => $row->code, 'step' => (int) $row->step,
@@ -123,7 +124,7 @@ class SyntheticMonitoringController extends Controller
             $audit->record($request, 'synthetic_monitoring.follow_up', self::STATES[$step], $case, 'synthetic_monitoring');
         }, 3);
 
-        return response()->json(['synthetic_uat' => true, 'step' => $step, 'state' => self::STATES[$step]]);
+        return response()->json([...ResearchFinal::responseProfile(), 'step' => $step, 'state' => self::STATES[$step]]);
     }
 
     public function contact(Request $request, string $case, SecurityAudit $audit): JsonResponse
@@ -157,7 +158,7 @@ class SyntheticMonitoringController extends Controller
             $audit->record($request, 'synthetic_monitoring.'.$field, 'SUCCESS', $case, 'synthetic_monitoring');
         }, 3);
 
-        return response()->json(['synthetic_uat' => true, $field => $time->toISOString()], 201);
+        return response()->json([...ResearchFinal::responseProfile(), $field => $time->toISOString()], 201);
     }
 
     public function patient(Request $request): JsonResponse
@@ -171,7 +172,7 @@ class SyntheticMonitoringController extends Controller
         $received = DB::table('synthetic_monitoring_repeats as r')->join('synthetic_monitoring_cases as c', 'c.id', '=', 'r.case_id')
             ->where('c.participant_id', $participant->id)->orderByDesc('r.received_at')->orderByDesc('r.case_id')->first(['r.*', 'c.rule_version']);
 
-        return response()->json(['synthetic_uat' => true, 'data' => [
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => [
             'reassessment' => $received ? $this->repeatReceipt($received, $received->rule_version) : null,
             'latest' => $latest ? $this->projection($latest) : null,
             'repeat' => $scheduled ? ['id' => $scheduled->id, 'due_at' => $this->stamp($scheduled->repeat_at),
@@ -206,7 +207,7 @@ class SyntheticMonitoringController extends Controller
             if ($saved) {
                 abort_unless($saved->submission_id === $id && $saved->vas === $data['vas'], 409);
 
-                return response()->json(['synthetic_uat' => true, 'data' => $this->repeatReceipt($saved, $row->rule_version), 'replayed' => true]);
+                return response()->json([...ResearchFinal::responseProfile(), 'data' => $this->repeatReceipt($saved, $row->rule_version), 'replayed' => true]);
             }
             abort_if((clone $table)->where('submission_id', $id)->exists(), 409);
             $now = CarbonImmutable::now('UTC')->toDateTimeString();
@@ -218,7 +219,7 @@ class SyntheticMonitoringController extends Controller
             abort_unless($table->insertOrIgnore($receipt), 409);
             $audit->record($request, 'synthetic_monitoring.repeat', 'SUCCESS', $case, 'synthetic_monitoring');
 
-            return response()->json(['synthetic_uat' => true, 'data' => $this->repeatReceipt((object) $receipt, $row->rule_version), 'replayed' => false], 201);
+            return response()->json([...ResearchFinal::responseProfile(), 'data' => $this->repeatReceipt((object) $receipt, $row->rule_version), 'replayed' => false], 201);
         }, 3);
     }
 
@@ -254,7 +255,7 @@ class SyntheticMonitoringController extends Controller
                 $created += (int) $recorded;
             });
 
-        return response()->json(['synthetic_uat' => true, 'created' => $created]);
+        return response()->json([...ResearchFinal::responseProfile(), 'created' => $created]);
     }
 
     public function escalate(Request $request, SecurityAudit $audit): JsonResponse
@@ -281,7 +282,7 @@ class SyntheticMonitoringController extends Controller
             }, 3);
         });
 
-        return response()->json(['synthetic_uat' => true, 'created' => $count]);
+        return response()->json([...ResearchFinal::responseProfile(), 'created' => $count]);
     }
 
     private function lockResearcher(Request $request): void

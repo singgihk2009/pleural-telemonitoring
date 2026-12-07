@@ -50,7 +50,7 @@ final class SyntheticStaffDirectoryController extends Controller
                 'action' => $row->aksi, 'at' => CarbonImmutable::parse($row->terjadi_pada, 'UTC')->toISOString(),
             ]);
 
-        return response()->json(['synthetic_uat' => true, 'deliveries' => $counts, 'history' => $history])
+        return response()->json([...ResearchFinal::responseProfile(), 'deliveries' => $counts, 'history' => $history])
             ->header('Cache-Control', 'no-store, private');
     }
 
@@ -320,6 +320,6 @@ final class SyntheticStaffDirectoryController extends Controller
 
     private function respond(array $data = []): JsonResponse
     {
-        return response()->json(['synthetic_uat' => true, 'data' => $data])->header('Cache-Control', 'no-store, private');
+        return response()->json([...ResearchFinal::responseProfile(), 'data' => $data])->header('Cache-Control', 'no-store, private');
     }
 }

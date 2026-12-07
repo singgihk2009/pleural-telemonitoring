@@ -96,7 +96,7 @@ class SyntheticResearchController extends Controller
         }, 3);
 
         return response()->json([
-            'synthetic_uat' => true,
+            ...ResearchFinal::responseProfile(),
             'data' => SyntheticResearchData::outcome(SyntheticResearchData::outcomes()->where('p.kode', $data['participant_code'])->first()),
         ], 201)->header('Cache-Control', 'no-store, private');
     }
@@ -120,7 +120,7 @@ class SyntheticResearchController extends Controller
     private function page($page, callable $map): JsonResponse
     {
         return response()->json([
-            'synthetic_uat' => true,
+            ...ResearchFinal::responseProfile(),
             'data' => $page->getCollection()->map($map)->all(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage()],
         ])->header('Cache-Control', 'no-store, private');

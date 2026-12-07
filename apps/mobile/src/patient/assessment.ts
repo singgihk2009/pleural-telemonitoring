@@ -1,3 +1,5 @@
+import { matchesResearchProfile, type ResearchProfileMarker } from './api';
+
 export type Question = {
   code: string; label: string; required: boolean;
   options: { id: number; label: string }[];
@@ -5,13 +7,13 @@ export type Question = {
 export type ClinicalResult = {
   level: 'HIJAU' | 'KUNING' | 'MERAH';
   rule_version: 'CLINICAL-VAS-V2';
-  synthetic_uat: true;
-};
+} & ResearchProfileMarker;
 export function clinicalResult(value: unknown): ClinicalResult | undefined {
   const result = value as Partial<ClinicalResult> | undefined;
-  if (result?.synthetic_uat !== true || result.rule_version !== 'CLINICAL-VAS-V2'
+  if (!result || !matchesResearchProfile(result) || result.rule_version !== 'CLINICAL-VAS-V2'
     || !result.level || !['HIJAU', 'KUNING', 'MERAH'].includes(result.level)) return undefined;
-  return { synthetic_uat: true, rule_version: result.rule_version, level: result.level };
+  return { ...(result.research_final === true ? { research_final: true } : { synthetic_uat: true }),
+    rule_version: result.rule_version, level: result.level };
 }
 export type Assessment = {
   id: string; date_wib: string; study_day: number; vas_mm: number;

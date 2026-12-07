@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, request, type Session } from './api'
+import { matchesResearchProfile, ApiError, request, type Session } from './api'
 
 const levels = ['HIJAU', 'KUNING', 'MERAH', 'TINJAU_MANUAL']
 const states = ['BARU', 'DIKONFIRMASI', 'DITINDAKLANJUTI', 'SELESAI']
@@ -16,7 +16,7 @@ type Row = {
   escalated_at?: string | null; escalation_reason?: string | null;
   reassessment: { vas: number; level: string } | null;
 }
-type Page = { synthetic_uat: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
+type Page = { synthetic_uat?: boolean; research_final?: boolean; clinical_rule_v2?: boolean; v2_counts?: Record<string, number>; data: Row[]; meta: { current_page: number; last_page: number } }
 const stamp = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
 const base = '/research/synthetic-monitoring'
 
@@ -83,7 +83,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     if (date) params.set('date_wib', date)
     void request<Page>(`${base}?${params}`, session.token, 'GET', undefined, controller.signal)
       .then(result => {
-        if (!result.synthetic_uat) throw new Error('Unexpected profile')
+        if (!matchesResearchProfile(result, session)) throw new Error('Unexpected profile')
         if (!controller.signal.aborted) setResults(result)
       })
       .catch((failure: unknown) => {
@@ -98,8 +98,8 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const result = await request<{ synthetic_uat: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
-      if (!result.synthetic_uat) throw new Error('Unexpected profile')
+      const result = await request<{ synthetic_uat?: boolean; research_final?: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
+      if (!matchesResearchProfile(result, session)) throw new Error('Unexpected profile')
       setNotice(result.state ? `Status${session.researchFinalEnabled ? '' : ' simulasi'} ${result.state}.` : result.created === undefined ? 'Perubahan tersimpan.' : `${result.created} kejadian dicatat.`)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()

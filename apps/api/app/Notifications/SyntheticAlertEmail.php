@@ -32,7 +32,7 @@ final class SyntheticAlertEmail extends Mailable
         }
 
         if ($this->verificationCode !== null) {
-            $subject = 'TeleNapas — Verifikasi alamat uji';
+            $subject = $this->researchFinal ? 'TeleNapas — Verifikasi alamat notifikasi' : 'TeleNapas — Verifikasi alamat uji';
             $content = 'Kode verifikasi TeleNapas Anda: '.e($this->verificationCode).'. Berlaku 10 menit.';
         }
 

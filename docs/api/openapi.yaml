@@ -1433,9 +1433,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data]
+                required: [data]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data:
                     type: array
                     items:
@@ -1466,9 +1470,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data, schedule, meta]
+                required: [data, schedule, meta]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data:
                     type: array
                     items:
@@ -1511,9 +1519,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data, meta]
+                required: [data, meta]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data:
                     type: array
                     items: {$ref: '#/components/schemas/SyntheticIncidentReceipt'}
@@ -1535,9 +1547,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data, replayed]
+                required: [data, replayed]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data: {$ref: '#/components/schemas/SyntheticIncidentReceipt'}
                   replayed: {type: boolean}
         '200': *syntheticIncidentWrite
@@ -1568,9 +1584,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, created]
+                required: [created]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   created: {type: integer, minimum: 0}
         '403':
           description: Missing researcher authority.
@@ -1589,9 +1609,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data]
+                required: [data]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data:
                     type: object
                     required: [latest, repeat, reassessment]
@@ -1646,6 +1670,7 @@ paths:
                 type: object
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   replayed: {type: boolean}
                   data: {$ref: '#/components/schemas/SyntheticMonitoringRepeat'}
         '201': *syntheticRepeatResponse
@@ -1764,6 +1789,7 @@ paths:
                 type: object
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data:
                     type: array
                     items:
@@ -2395,9 +2421,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data, meta]
+                required: [data, meta]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   meta: {$ref: '#/components/schemas/SyntheticCommunicationPage'}
                   data:
                     type: array
@@ -2433,9 +2463,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [synthetic_uat, data]
+                required: [data]
+                oneOf:
+                - required: [synthetic_uat]
+                - required: [research_final]
                 properties:
                   synthetic_uat: {const: true}
+                  research_final: {const: true}
                   data: {$ref: '#/components/schemas/SyntheticOutcome'}
         '401': *id005
         '403': *id006
@@ -3712,14 +3746,18 @@ components:
       - answers
       properties:
         clinical_result:
-          description: Isolated Synthetic UAT V2 only, on submission, status or exact UUID reconciliation.
+          description: V2 in isolated Synthetic UAT or Research Final, on submission, status or exact UUID reconciliation.
           type: object
           additionalProperties: false
-          required: [level, rule_version, synthetic_uat]
+          required: [level, rule_version]
+          oneOf:
+          - required: [synthetic_uat]
+          - required: [research_final]
           properties:
             level: {type: string, enum: [HIJAU, KUNING, MERAH]}
             rule_version: {const: CLINICAL-VAS-V2}
             synthetic_uat: {const: true}
+            research_final: {const: true}
         id:
           type: string
           format: uuid

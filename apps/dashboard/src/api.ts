@@ -100,3 +100,9 @@ export async function downloadResearchCsv(dataset: string, token: string, mode: 
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+export function matchesResearchProfile(marker: { synthetic_uat?: boolean; research_final?: boolean }, session: Session): boolean {
+  return session.researchFinalEnabled
+    ? marker.research_final === true && marker.synthetic_uat === undefined
+    : marker.synthetic_uat === true && marker.research_final === undefined
+}

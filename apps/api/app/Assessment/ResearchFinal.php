@@ -11,6 +11,11 @@ final class ResearchFinal
 
     public const DATABASE = 'telenapas_research_final';
 
+    public static function responseProfile(): array
+    {
+        return self::configured() ? ['research_final' => true] : ['synthetic_uat' => true];
+    }
+
     public static function configured(): bool
     {
         return app()->environment('research-final') || config('research_final.enabled') === true
@@ -78,8 +83,10 @@ final class ResearchFinal
         $definition = hash_file('sha256', resource_path('instruments/health-itues-v1.0.json'));
         $contract = hash_file('sha256', resource_path('instruments/health-itues-response-v1.json'));
 
-        return self::allows('health-itues', ['version' => '1.0', 'definition_sha256' => $definition, 'contract_sha256' => $contract,
-            'approval_reference' => config('research_final.health_itues_reference')]);
+        return $definition === 'e4c1b69e69931dc223188a726cafc91ff4aaf6386049fe67770a94352b377e39'
+            && $contract === '1171fd25529de7461bcde7eb3aa0193a99a53dbd0d62fdc7f60af2c1ecdc80d7'
+            && self::allows('health-itues', ['version' => '1.0', 'definition_sha256' => $definition, 'contract_sha256' => $contract,
+                'approval_reference' => config('research_final.health_itues_reference')]);
     }
 
     public static function acceptsDaily(array $questions): bool

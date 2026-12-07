@@ -29,3 +29,7 @@ Use a new release directory and separate MySQL host instance, volumes, database 
 6. Configure and verify authorized staff in the final directory, then enable the SMTP gates and run the existing drain command from an operator-owned scheduled job with an exclusive host lock. Use `final exec -T api php artisan telenapas:drain-synthetic-notifications`. Monitor missing recipients, failures, uncertain outcomes and acknowledgement independently. WhatsApp outbound and FCM remain off.
 
 Rollback pauses final ingress and dispatch, disables collection, and restores the previous reviewed Nginx and app artifacts. Keep all Final database volumes. Restore a backup onto a separate instance, reconcile post-backup transactions, and re-pin its UUID before any authorized cutover. Do not route a Final APK to UAT or downgrade a signed APK by deleting device data.
+
+## Physical Final APK checks
+
+Compare its package, signer and versionCode with the distribution inventory. On physical Android, use isolated Final fixtures to verify the solid-blue buttons, Q01–Q08 labels and order, optional answers, Q04 for both respondents, VAS boundaries, offline receipt reconciliation, reassigned contacts, and the Day 30 inbox, local trigger and deep link. Confirm repeat opens do not duplicate the notification and that the copy carries no UAT label. Verify neutral Yellow/Red mail and recipient filtering with authorized test inboxes. Record screenshot evidence, device model, Android version, build ID and APK hash.

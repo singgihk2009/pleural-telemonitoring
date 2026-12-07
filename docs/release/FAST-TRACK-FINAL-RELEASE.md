@@ -6,8 +6,9 @@ Final reuses VAS V2, the discharge calendar, optional ordered Q01–Q08, access 
 
 ## Activation gates
 
-- [ ] Researcher confirms the installed APK. Operator reconciles the served dashboard artifact to PR #41 source.
-- [ ] Researcher authorizes the exact Daily Assessment package, Health-ITUES definition and response contract, and both education publications. Technical-only approvals are ineligible.
+- [x] Researcher approves the reviewed Android Synthetic UAT APK and content on 7 December 2026. [Approval and evidence](APPROVED-CONTENT-RECORD.md)
+- [ ] Operator reconciles the served dashboard artifact to PR #41 source.
+- [ ] Archive the original approval and configure its genuine reference. Verify the active Daily setting and education v3 exports against the approved content before explicit publication.
 - [ ] Operator verifies MySQL isolation and backup/restore, verifies staff/recipient access and exercises Yellow/Red email and no Green email on a synthetic verification instance. Verify notification failure and acknowledgement separately.
 - [ ] Operator confirms package signing and versionCode compatibility. Verify signed APK and physical Android flows, including Final profile, red screen, offline sync and contact revocation.
 - [ ] Run the zero-transaction readiness check on the handover instance. Approve HTTPS cutover and dispatch manually.

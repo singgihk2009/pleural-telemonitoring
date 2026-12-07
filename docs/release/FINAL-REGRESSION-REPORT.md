@@ -11,3 +11,9 @@
 | Signed APK, physical Android, real Gmail, Firebase and deployed integration | Not verified. Use the isolated verification environment and operator-approved inbox. Deployment, build submission and live database changes were not performed. |
 
 On two initial disposable migration attempts, MySQL correctly rejected trigger creation under an unprivileged account with binary logging enabled. The complete migration chain then passed on an empty standalone MySQL process with binary logging disabled for the test. The runbook requires operator handling of trigger privileges and a disposable backup/restore drill. See the [activation checklist](FAST-TRACK-FINAL-RELEASE.md) for outstanding evidence.
+
+## PR #43 review follow-up
+
+The Final-only disposable MySQL run passed 3 tests and 171 assertions. It exercised the 08:00 WIB Health-ITUES schedule and inbox transition, repeated fetch/read with one Health-ITUES row, no generation on Day 31 or with the Final collection gate closed, exact Final and UAT response markers, and all six VAS boundaries. The mocked Gmail transport accepted five eligible Yellow/Red deliveries after one temporary 451 refusal. The assigned nurse received only the assigned Yellow case. No Green delivery was staged, and the worker respected the 30-second retry delay. SMTP acceptance is provider acceptance only.
+
+Jest covers the neutral Final local notification, repeated scheduling, the inbox read receipt and the Health-ITUES deep link. Vitest covers Final dashboard copy and its response marker. Physical Android scheduling and real email delivery still require operator verification. [Approval and exact content evidence](APPROVED-CONTENT-RECORD.md)

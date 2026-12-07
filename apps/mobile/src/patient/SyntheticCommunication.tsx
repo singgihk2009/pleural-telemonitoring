@@ -1,7 +1,7 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, TextInput } from 'react-native';
-import { ApiError } from './api';
+import { ApiError, matchesResearchProfile } from './api';
 import { usePatient } from './context';
 import { Button, Card, Copy, Frame, Heading, Notice } from './ui';
 import { styles } from './theme';
@@ -31,9 +31,9 @@ export function ContactDirectory() {
     if (offline) return;
     let active = true;
     setError('');
-    void api<{ synthetic_uat: boolean; data: Contact[] }>(communicationPath + '/contacts')
+    void api<{ synthetic_uat?: boolean; research_final?: boolean; data: Contact[] }>(communicationPath + '/contacts')
       .then(result => {
-        if (!result.synthetic_uat) throw new Error('Unexpected profile');
+        if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
         if (active) setContacts(result.data.filter(contact => isPhone(contact.phone)));
       }).catch(() => { if (active) setError('Kontak belum dapat dimuat.'); });
     return () => { active = false; contactGeneration.current++; };
@@ -43,9 +43,9 @@ export function ContactDirectory() {
     if (offline) return;
     const generation = contactGeneration.current;
     try {
-      const current = await api<{ synthetic_uat: boolean; data: Contact[] }>(communicationPath + '/contacts');
+      const current = await api<{ synthetic_uat?: boolean; research_final?: boolean; data: Contact[] }>(communicationPath + '/contacts');
       if (generation !== contactGeneration.current) return;
-      const latest = current.synthetic_uat && current.data.find(row => row.id === contact.id && row.phone === contact.phone && isPhone(row.phone));
+      const latest = matchesResearchProfile(current) && current.data.find(row => row.id === contact.id && row.phone === contact.phone && isPhone(row.phone));
       if (!latest) {
         setContacts(null);
         setReload(n => n + 1);
@@ -78,7 +78,7 @@ const kinds = { IGD: 'Kunjungan IGD', RAWAT_INAP: 'Rawat Inap', TINDAKAN_ULANG: 
 type Kind = keyof typeof kinds;
 type Input = { kind: Kind; date_wib: string; place: string; reason: string };
 type Receipt = Input & { submission_id: string; received_at: string; verification: string };
-type Page = { synthetic_uat: boolean; data: Receipt[]; meta: { last_page: number } };
+type Page = { synthetic_uat?: boolean; research_final?: boolean; data: Receipt[]; meta: { last_page: number } };
 
 function localDate(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
@@ -112,7 +112,7 @@ export function IncidentReports() {
   useEffect(() => {
     let active = true;
     void api<Page>(communicationPath + `/incidents?page=${page}`).then(result => {
-      if (!result.synthetic_uat) throw new Error('Unexpected profile');
+      if (!matchesResearchProfile(result)) throw new Error('Unexpected profile');
       if (active) { setHistory(result); setHistoryError(''); }
     }).catch(() => { if (active) setHistoryError('Riwayat laporan belum dapat dimuat.'); });
     return () => { active = false; };
@@ -145,8 +145,8 @@ export function IncidentReports() {
       const crypto = require('expo-crypto') as typeof import('expo-crypto');
       const body = pending ?? { submission_id: crypto.randomUUID(), kind, date_wib: date, place: place.trim(), reason: reason.trim() };
       setPending(body);
-      const result = await api<{ synthetic_uat: boolean; replayed: boolean; data: Receipt }>(communicationPath + '/incidents', body);
-      if (result.synthetic_uat !== true || typeof result.replayed !== 'boolean' ||
+      const result = await api<{ synthetic_uat?: boolean; research_final?: boolean; replayed: boolean; data: Receipt }>(communicationPath + '/incidents', body);
+      if (!matchesResearchProfile(result) || typeof result.replayed !== 'boolean' ||
         !Number.isFinite(Date.parse(result.data?.received_at)) ||
         !Object.entries(body).every(([key, value]) => result.data[key as keyof Receipt] === value)) {
         throw new Error('Unverified receipt');
