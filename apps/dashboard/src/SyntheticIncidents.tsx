@@ -16,7 +16,7 @@ export function SyntheticIncidents({ session, onExpired }: { session: Session; o
     const controller = new AbortController()
     void request<Page>(`/research/synthetic-communication/incidents?page=${page}`, session.token, 'GET', undefined, controller.signal)
       .then(result => {
-        if (!matchesResearchProfile(result, session)) throw new Error('Unexpected profile')
+        if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
         if (!controller.signal.aborted) { setResults(result); setFailed(false) }
       })
       .catch((failure: unknown) => {
@@ -25,7 +25,7 @@ export function SyntheticIncidents({ session, onExpired }: { session: Session; o
         else setFailed(true)
       })
     return () => controller.abort()
-  }, [session.token, onExpired, page, reload])
+  }, [session.token, session.researchFinalEnabled, onExpired, page, reload])
   return <section className="form-section">
     <h2>{session.researchFinalEnabled ? 'Laporan kejadian' : 'Laporan kejadian UAT'}</h2>
     {!session.researchFinalEnabled && <p>Data sintetis untuk review peneliti.</p>}

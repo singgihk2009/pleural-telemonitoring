@@ -83,7 +83,7 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
     if (date) params.set('date_wib', date)
     void request<Page>(`${base}?${params}`, session.token, 'GET', undefined, controller.signal)
       .then(result => {
-        if (!matchesResearchProfile(result, session)) throw new Error('Unexpected profile')
+        if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
         if (!controller.signal.aborted) setResults(result)
       })
       .catch((failure: unknown) => {
@@ -92,14 +92,14 @@ export function SyntheticMonitoring({ session, onExpired }: { session: Session; 
         else setError('Monitoring belum dapat dimuat.')
       })
     return () => controller.abort()
-  }, [date, level, onExpired, page, reload, session.token, state])
+  }, [date, level, onExpired, page, reload, session.token, session.researchFinalEnabled, state])
 
   async function update(path: string, body: object) {
     if (busy) return
     setBusy(true); setError(''); setNotice('')
     try {
       const result = await request<{ synthetic_uat?: boolean; research_final?: boolean; created?: number; state?: string }>(path, session.token, 'POST', body)
-      if (!matchesResearchProfile(result, session)) throw new Error('Unexpected profile')
+      if (!matchesResearchProfile(result, session.researchFinalEnabled)) throw new Error('Unexpected profile')
       setNotice(result.state ? `Status${session.researchFinalEnabled ? '' : ' simulasi'} ${result.state}.` : result.created === undefined ? 'Perubahan tersimpan.' : `${result.created} kejadian dicatat.`)
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) onExpired()
