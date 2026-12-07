@@ -19,3 +19,7 @@ The Final-only disposable MySQL run passed 3 tests and 171 assertions. It exerci
 Jest covers the neutral Final local notification, repeated scheduling, the inbox read receipt and the Health-ITUES deep link. Vitest covers Final dashboard copy and its response marker. Physical Android scheduling and real email delivery still require operator verification. [Approval and exact content evidence](APPROVED-CONTENT-RECORD.md)
 
 Follow-up local totals were Laravel 296 passed (5 opt-in skips, 3,064 assertions), Final MySQL 3 passed (171 assertions), Vitest 104 passed and Jest 247 passed. OpenAPI validation, typecheck, lint, dashboard build and Final Expo export passed. The repository Daily verifier reproduced the PR #26 mirror hash, accepted an exact fixture export and rejected a changed Q02 option order.
+
+## Final notification P2 follow-up
+
+The Final worker checks SMTP readiness before touching outbox claims. The disposable Final test compares the complete pending delivery rows before and after disabling SMTP and verifies zero calls to the mail transport. Re-enabling SMTP processes the same rows. A genuine temporary 451 response still observes the retry delay. The test verifies assignment filtering and Yellow/Red email instructions for both nurse and researcher recipients. Nurse-only monitoring and enrollment access remain forbidden. The isolated Final run passed 3 tests and 185 assertions. UAT keeps existing retry and email behavior.

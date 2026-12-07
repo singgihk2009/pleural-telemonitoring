@@ -138,7 +138,7 @@ final class ResearchFinalTest extends TestCase
                 $person = $this->postJson('/api/v1/research/participants', $payload)->assertCreated()
                     ->assertJsonPath('data.kode', $code)->json('data.id');
                 $this->postJson('/api/v1/research/participants', $payload)->assertUnprocessable();
-                if ($code === 'P001') {
+                if (in_array($code, ['P001', 'A/2026/001'], true)) {
                     ParticipantAssignment::factory()->create(['responden_id' => $person, 'pengguna_id' => $nurse->id,
                         'jenis' => 'PEMANTAU', 'mulai_pada' => now()->utc()->subHour()]);
                 }
@@ -162,36 +162,60 @@ final class ResearchFinalTest extends TestCase
             $staged = DB::table('synthetic_notification_deliveries as d')->join('synthetic_monitoring_cases as c', 'c.id', '=', 'd.case_id');
             $this->assertSame(0, (clone $staged)->where('c.level', 'HIJAU')->count());
             $this->assertSame(3, (clone $staged)->where('c.level', 'KUNING')->count());
-            $this->assertSame(2, (clone $staged)->where('c.level', 'MERAH')->count());
-            $this->assertSame(1, (clone $staged)->where('d.staff_id', $nurse->id)->count());
+            $this->assertSame(3, (clone $staged)->where('c.level', 'MERAH')->count());
+            $this->assertSame(2, (clone $staged)->where('d.staff_id', $nurse->id)->count());
 
             $mailer = Mockery::mock();
             $researchMail = Mockery::mock();
             $nurseMail = Mockery::mock();
-            Mail::shouldReceive('mailer')->with('telenapas_gmail')->andReturn($mailer);
+            Mail::shouldReceive('mailer')->with('telenapas_gmail')->times(7)->andReturn($mailer);
+            $pending = fn () => DB::table('synthetic_notification_deliveries')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
+            $beforePause = $pending();
+            $worker = app(SyntheticAlertNotifications::class);
+            config(['telenapas_notifications.smtp_enabled' => false]);
+            $this->assertSame(0, $worker->drainEmail());
+            Mail::shouldNotHaveReceived('mailer');
+            $this->assertSame($beforePause, $pending());
+            config(['telenapas_notifications.smtp_enabled' => true]);
             $mailer->shouldReceive('to')->with($researchInbox)->times(5)->andReturn($researchMail);
-            $mailer->shouldReceive('to')->with($nurseInbox)->once()->andReturn($nurseMail);
+            $mailer->shouldReceive('to')->with($nurseInbox)->twice()->andReturn($nurseMail);
             $researchMail->shouldReceive('send')->once()->andThrow(new UnexpectedResponseException('Fixture temporary refusal', 451));
-            $subjects = [];
-            $accepted = function (SyntheticAlertEmail $message) use (&$subjects): SentMessage {
-                $subjects[] = $message->build()->subject;
+            $researchMessages = [];
+            $nurseMessages = [];
+            $researchMail->shouldReceive('send')->times(4)->andReturnUsing(function (SyntheticAlertEmail $message) use (&$researchMessages): SentMessage {
+                $researchMessages[] = $message->build();
 
                 return Mockery::mock(SentMessage::class);
-            };
-            $researchMail->shouldReceive('send')->times(4)->andReturnUsing($accepted);
-            $nurseMail->shouldReceive('send')->once()->andReturnUsing($accepted);
-            $worker = app(SyntheticAlertNotifications::class);
-            $this->assertSame(5, $worker->drainEmail());
+            });
+            $nurseMail->shouldReceive('send')->twice()->andReturnUsing(function (SyntheticAlertEmail $message) use (&$nurseMessages): SentMessage {
+                $nurseMessages[] = $message->build();
+
+                return Mockery::mock(SentMessage::class);
+            });
+            $this->assertSame(6, $worker->drainEmail());
             $this->assertDatabaseHas('synthetic_notification_deliveries', ['status' => 'PENDING', 'failure_code' => 'TEMPORARY_REFUSAL', 'attempts' => 1]);
             $this->assertSame(0, $worker->drainEmail());
             $this->travel(30)->seconds();
             $this->assertSame(1, $worker->drainEmail());
             $this->assertSame(0, $worker->drainEmail());
-            $this->assertSame(5, DB::table('synthetic_notification_deliveries')->where('status', 'ACCEPTED')->count());
+            $this->assertSame(6, DB::table('synthetic_notification_deliveries')->where('status', 'ACCEPTED')->count());
+            $html = new \ReflectionProperty(SyntheticAlertEmail::class, 'html');
+            foreach ($researchMessages as $message) {
+                $this->assertStringContainsString('buka dashboard', strtolower($html->getValue($message)));
+            }
+            foreach ($nurseMessages as $message) {
+                $body = strtolower($html->getValue($message));
+                $this->assertStringContainsString('hubungi peneliti penanggung jawab melalui kanal koordinasi resmi', $body);
+                $this->assertStringNotContainsString('dashboard', $body);
+            }
+            $subjects = array_map(fn (SyntheticAlertEmail $message) => $message->subject, [...$researchMessages, ...$nurseMessages]);
             $this->assertCount(3, array_filter($subjects, fn ($s) => str_contains($s, 'kuning')));
-            $this->assertCount(2, array_filter($subjects, fn ($s) => str_contains($s, 'merah')));
+            $this->assertCount(3, array_filter($subjects, fn ($s) => str_contains($s, 'merah')));
             $this->assertStringNotContainsString('UAT', implode(' ', $subjects));
 
+            Sanctum::actingAs($nurse, ['api']);
+            $this->getJson('/api/v1/research/synthetic-monitoring')->assertForbidden();
+            $this->getJson('/api/v1/research/access')->assertForbidden();
             Sanctum::actingAs($staff, ['api']);
             $this->getJson('/api/v1/research/synthetic-monitoring')->assertOk()->assertJsonCount(6, 'data')
                 ->assertJsonPath('research_final', true)->assertJsonMissingPath('synthetic_uat');

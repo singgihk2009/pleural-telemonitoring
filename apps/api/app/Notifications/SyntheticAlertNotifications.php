@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Assessment\ResearchFinal;
 use App\Auth\ParticipantAccess;
 use App\Models\Participant;
 use App\Models\StaffUser;
@@ -9,6 +10,7 @@ use App\Monitoring\ClinicalRuleV2;
 use App\Monitoring\SyntheticMonitoring;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -77,6 +79,10 @@ final class SyntheticAlertNotifications
         if (! ClinicalRuleV2::enabled() || ! NotificationChannels::enabled('email') || ($mode = $this->transport->mode()) === null) {
             return 0;
         }
+        if (ResearchFinal::configured() && $mode === 'smtp' && ! $this->transport->smtpReady()) {
+            return 0;
+        }
+
         $this->recoverClaims();
         $ready = fn () => $this->deliveries()->where('mode', $mode)->where('status', 'PENDING')
             ->where('attempts', '<', self::MAX_ATTEMPTS)
@@ -105,7 +111,9 @@ final class SyntheticAlertNotifications
                 && ($mode === 'smtp' ? $destination && $delivery->notification_email_id === $destination->id
                     && hash_equals($destination->destination_key, (string) $delivery->recipient_hash)
                     : $delivery->recipient_hash === null || $delivery->recipient_hash === $this->digest($staff->email));
-            $outcome = $authorized ? $this->transport->deliver($mode, $address, $this->messageId($delivery), $case->level) : 'RECIPIENT_UNAVAILABLE';
+            $outcome = $authorized ? $this->transport->deliver($mode, $address, $this->messageId($delivery), $case->level,
+                canReviewDashboard: ResearchFinal::configured() && Gate::forUser($staff)->allows('create', Participant::class),
+            ) : 'RECIPIENT_UNAVAILABLE';
             $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONNECTION_FAILED', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
                 && $delivery->attempts < self::MAX_ATTEMPTS;
             $status = match ($outcome) {
