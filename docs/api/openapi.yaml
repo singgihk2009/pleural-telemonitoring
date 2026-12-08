@@ -1194,6 +1194,108 @@ paths:
           $ref: '#/components/responses/InvalidRequest'
         '409':
           description: Topic code, state or expected version conflicts.
+  /api/v1/research/notification-emails:
+    get:
+      operationId: listResearchFinalNotificationEmails
+      summary: View Research Final staff notification destinations
+      description: IT administrators and principal researchers see eligible staff. Eligible nurses see their own status with can_manage false.
+      security: *id001
+      responses:
+        '200':
+          description: Private status, with login email distinct from current and pending notification destinations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [staff_id, name, roles, login_email, can_manage, current, pending]
+                      properties:
+                        staff_id: {type: integer}
+                        name: {type: string}
+                        roles: {type: array, items: {type: string}}
+                        login_email: {type: string, format: email}
+                        can_manage: {type: boolean}
+                        current:
+                          type: [object, 'null']
+                          properties:
+                            email: {type: [string, 'null'], format: email}
+                            active: {type: boolean}
+                            activation_method: {enum: [OTP_VERIFIED, ADMIN_CONFIRMED, null]}
+                            confirmed_at: {type: [string, 'null'], format: date-time}
+                            test: {$ref: '#/components/schemas/OperationalEmailTestStatus'}
+                        pending:
+                          type: [object, 'null']
+                          properties:
+                            id: {type: string, format: uuid}
+                            email: {type: [string, 'null'], format: email}
+                            test: {$ref: '#/components/schemas/OperationalEmailTestStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Research Final is unavailable for this operation.}
+  /api/v1/research/notification-emails/{staff}:
+    patch:
+      operationId: stageResearchFinalNotificationEmail
+      summary: Stage an authorized notification email replacement
+      description: The current destination remains active. IT administrators manage eligible clinical staff. Principal researchers manage themselves and eligible nurses.
+      security: *id001
+      parameters:
+      - {name: staff, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination, recipient_authorized]
+              properties:
+                destination: {type: string, format: email, maxLength: 190}
+                recipient_authorized: {const: true, description: Operator attests that the recipient authorized this destination.}
+      responses:
+        '200': {description: Replacement staged.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Research Final or target unavailable.}
+        '409': {description: This destination is already active or registered to another staff member.}
+        '422': {description: Invalid input or ineligible target.}
+  /api/v1/research/notification-emails/{staff}/{action}:
+    post:
+      operationId: actionResearchFinalNotificationEmail
+      summary: Test, verify, confirm, cancel or deactivate an operational notification address
+      description: IT administrators and principal researchers only. SMTP acceptance is distinct from recipient confirmation. A test applies only to its pending change. Administrative confirmation requires the most recent accepted test reference, at most seven days old.
+      security: *id001
+      parameters:
+      - {name: staff, in: path, required: true, schema: {type: integer}}
+      - {name: action, in: path, required: true, schema: {type: string, enum: [test, otp, verify, confirm, cancel, deactivate]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                change_id: {type: string, format: uuid, description: "Required for test, otp, verify, confirm and cancel."}
+                code: {type: string, pattern: '^[0-9]{6}$', description: Required for verify.}
+                reference: {type: string, format: uuid, description: Required for confirm.}
+                recipient_confirmed: {const: true, description: Required for confirm. Operator attests to receipt confirmed through an official channel.}
+                destination: {type: string, format: email, description: Current displayed address. Required for deactivate.}
+                confirmed: {const: true, description: Required for deactivate.}
+      responses:
+        '200': {description: Action recorded. Test and OTP sends return an outcome of ACCEPTED and a retry_after value.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Research Final or target unavailable.}
+        '409': {description: "Destination, reference, pending change or SMTP configuration does not permit the action."}
+        '422': {description: "Invalid input, challenge or target eligibility."}
+        '429':
+          description: Send quota or request rate limit reached.
+          headers:
+            Retry-After: {schema: {type: integer, minimum: 1}, description: Seconds before retry.}
+        '503': {description: SMTP failed or has uncertain outcome. Controlled outcome and retry_after only when transport was attempted.}
   /api/v1/research/synthetic-staff:
     get:
       operationId: listSyntheticStaff
@@ -3683,6 +3785,13 @@ components:
             aktif:
               type: integer
               minimum: 0
+    OperationalEmailTestStatus:
+      type: [object, 'null']
+      properties:
+        reference: {type: string, format: uuid}
+        outcome: {type: string, description: Controlled SMTP result. ACCEPTED describes SMTP submission only.}
+        tested_at: {type: string, format: date-time}
+        confirmable: {type: boolean}
     EnrollmentAccessResponse:
       type: object
       additionalProperties: false

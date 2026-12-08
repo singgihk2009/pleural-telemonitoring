@@ -56,6 +56,7 @@ final class SyntheticStaffDirectoryController extends Controller
 
     public function save(Request $request, string $kind, int $staff, SecurityAudit $audit): JsonResponse
     {
+        abort_if(ResearchFinal::configured() && $kind === 'email', 404);
         $actor = $this->authorizeDirectory($request);
         $email = $kind === 'email';
         $input = $request->validate([
@@ -111,6 +112,7 @@ final class SyntheticStaffDirectoryController extends Controller
 
     public function archive(Request $request, string $kind, int $staff, SecurityAudit $audit): JsonResponse
     {
+        abort_if(ResearchFinal::configured() && $kind === 'email', 404);
         $actor = $this->authorizeDirectory($request);
         DB::transaction(function () use ($kind, $staff, $request, $audit, $actor) {
             $query = DB::table($this->table($kind))->where('staff_id', $staff)->whereNull('deleted_at');
@@ -130,6 +132,7 @@ final class SyntheticStaffDirectoryController extends Controller
 
     public function challenge(Request $request, int $staff, SyntheticEmailTransport $transport, SecurityAudit $audit): JsonResponse
     {
+        abort_if(ResearchFinal::configured(), 404);
         $this->authorizeDirectory($request);
         abort_unless(NotificationChannels::enabled('email') && $transport->mode() === 'smtp' && $transport->smtpReady()
             && config('telenapas_notifications.smtp_smoke_enabled') === true, 409);
@@ -170,6 +173,7 @@ final class SyntheticStaffDirectoryController extends Controller
 
     public function verify(Request $request, int $staff, SecurityAudit $audit): JsonResponse
     {
+        abort_if(ResearchFinal::configured(), 404);
         $actor = $this->authorizeDirectory($request);
         $input = $request->validate(['code' => ['required', 'regex:/\A[0-9]{6}\z/']]);
         $verified = DB::transaction(function () use ($actor, $request, $staff, $input, $audit) {

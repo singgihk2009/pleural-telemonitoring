@@ -11,6 +11,7 @@ use App\Http\Controllers\EducationController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\HealthItuesController;
 use App\Http\Controllers\InstrumentPublicationController;
+use App\Http\Controllers\OperationalEmailController;
 use App\Http\Controllers\ParticipantController;
 use App\Http\Controllers\ResearchPilotExportController;
 use App\Http\Controllers\SyntheticCommunicationController;
@@ -67,6 +68,10 @@ Route::middleware(['auth:sanctum', 'principal.active'])->group(function () {
         Route::get('/participants/{participant}/assessments', [AssessmentController::class, 'researcherHistory']);
     });
     Route::middleware('throttle:assessment')->group(function () {
+        Route::get('/research/notification-emails', [OperationalEmailController::class, 'index']);
+        Route::patch('/research/notification-emails/{staff}', [OperationalEmailController::class, 'replace'])->whereNumber('staff');
+        Route::post('/research/notification-emails/{staff}/{action}', [OperationalEmailController::class, 'action'])
+            ->whereNumber('staff')->whereIn('action', ['test', 'otp', 'verify', 'confirm', 'cancel', 'deactivate']);
         Route::get('/research/synthetic-staff/evidence', [SyntheticStaffDirectoryController::class, 'evidence']);
         Route::get('/research/synthetic-staff', [SyntheticStaffDirectoryController::class, 'index']);
         Route::patch('/research/synthetic-staff/{kind}/{staff}', [SyntheticStaffDirectoryController::class, 'save'])->whereIn('kind', ['email', 'contact'])->whereNumber('staff');
