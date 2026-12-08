@@ -101,35 +101,60 @@ final class SyntheticAlertNotifications
             if (! $delivery) {
                 continue;
             }
-            $case = DB::table('synthetic_monitoring_cases')->where('id', $delivery->case_id)->first();
-            $participant = $case ? Participant::find($case->participant_id) : null;
-            $staff = StaffUser::find($delivery->staff_id);
-            $destination = $mode === 'smtp' && $staff ? StaffDestinations::verifiedEmail($staff->id) : null;
-            $address = $mode === 'smtp' ? $destination?->address : $staff?->email;
-            $authorized = $participant && $case->rule_version === ClinicalRuleV2::VERSION
-                && in_array($case->level, ['KUNING', 'MERAH'], true) && $staff && $this->eligible($staff, $participant, $mode)
-                && ($mode === 'smtp' ? $destination && $delivery->notification_email_id === $destination->id
-                    && hash_equals($destination->destination_key, (string) $delivery->recipient_hash)
-                    : $delivery->recipient_hash === null || $delivery->recipient_hash === $this->digest($staff->email));
-            $outcome = $authorized ? $this->transport->deliver($mode, $address, $this->messageId($delivery), $case->level,
-                canReviewDashboard: ResearchFinal::configured() && Gate::forUser($staff)->allows('create', Participant::class),
-            ) : 'RECIPIENT_UNAVAILABLE';
-            $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONNECTION_FAILED', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
-                && $delivery->attempts < self::MAX_ATTEMPTS;
-            $status = match ($outcome) {
-                'ACCEPTED', 'SIMULATED', 'UNCERTAIN' => $outcome,
-                'RECIPIENT_UNAVAILABLE' => 'CANCELLED',
-                default => $retry ? 'PENDING' : 'FAILED',
+            $process = function (?StaffUser $staff) use ($delivery, $mode, $token): void {
+                $this->processClaim($delivery, $mode, $token, $staff);
             };
-            $this->transition($this->deliveries()->where('id', $id)->where('status', 'PROCESSING')->where('claim_token', $token), $id, [
-                'status' => $status, 'claim_token' => null, 'claimed_at' => null,
-                'failure_code' => in_array($status, ['ACCEPTED', 'SIMULATED'], true) ? null : $outcome,
-                'next_attempt_at' => $retry ? now()->utc()->addSeconds(30 * 2 ** ($delivery->attempts - 1)) : null,
-            ], 'synthetic_notification.email_processed', $outcome, $delivery->attempts);
+            if ($mode === 'smtp' && ResearchFinal::configured()) {
+                // Destination changes and dispatch serialize on the same staff row.
+                // Never retry a transaction that could already have sent email.
+                DB::transaction(fn () => $process(StaffUser::query()->lockForUpdate()->find($delivery->staff_id)));
+            } else {
+                $process(StaffUser::find($delivery->staff_id));
+            }
             $count++;
         }
 
         return $count;
+    }
+
+    private function processClaim(object $delivery, string $mode, string $token, ?StaffUser $staff): void
+    {
+        $id = $delivery->id;
+        $claim = $this->deliveries()->where('id', $id)->where('status', 'PROCESSING')->where('claim_token', $token);
+        if (ResearchFinal::configured() && ! (clone $claim)->lockForUpdate()->first(['id'])) {
+            return;
+        }
+        $outcome = $this->deliverClaim($delivery, $mode, $staff);
+        $retry = in_array($outcome, ['TEMPORARY_REFUSAL', 'CONNECTION_FAILED', 'CONFIGURATION', 'SIMULATION_ERROR'], true)
+            && $delivery->attempts < self::MAX_ATTEMPTS;
+        $status = match ($outcome) {
+            'ACCEPTED', 'SIMULATED', 'UNCERTAIN' => $outcome,
+            'RECIPIENT_UNAVAILABLE' => 'CANCELLED',
+            default => $retry ? 'PENDING' : 'FAILED',
+        };
+        $this->transition($claim, $id, [
+            'status' => $status, 'claim_token' => null, 'claimed_at' => null,
+            'failure_code' => in_array($status, ['ACCEPTED', 'SIMULATED'], true) ? null : $outcome,
+            'next_attempt_at' => $retry ? now()->utc()->addSeconds(30 * 2 ** ($delivery->attempts - 1)) : null,
+        ], 'synthetic_notification.email_processed', $outcome, $delivery->attempts);
+    }
+
+    private function deliverClaim(object $delivery, string $mode, ?StaffUser $staff): string
+    {
+        $case = DB::table('synthetic_monitoring_cases')->where('id', $delivery->case_id)->first();
+        $participant = $case ? Participant::find($case->participant_id) : null;
+
+        $destination = $mode === 'smtp' && $staff ? StaffDestinations::verifiedEmail($staff->id) : null;
+        $address = $mode === 'smtp' ? $destination?->address : $staff?->email;
+        $authorized = $participant && $case->rule_version === ClinicalRuleV2::VERSION
+            && in_array($case->level, ['KUNING', 'MERAH'], true) && $staff && $this->eligible($staff, $participant, $mode)
+            && ($mode === 'smtp' ? $destination && $delivery->notification_email_id === $destination->id
+                && hash_equals($destination->destination_key, (string) $delivery->recipient_hash)
+                : $delivery->recipient_hash === null || $delivery->recipient_hash === $this->digest($staff->email));
+
+        return $authorized ? $this->transport->deliver($mode, $address, $this->messageId($delivery), $case->level,
+            canReviewDashboard: ResearchFinal::configured() && Gate::forUser($staff)->allows('create', Participant::class),
+        ) : 'RECIPIENT_UNAVAILABLE';
     }
 
     public function retry(int $id, bool $acceptDuplicate): bool

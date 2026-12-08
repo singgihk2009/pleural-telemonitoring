@@ -5,6 +5,7 @@ return [
     'email_mode' => env('TELENAPAS_NOTIFY_EMAIL_MODE', 'array'),
     'smtp_enabled' => env('TELENAPAS_NOTIFY_SMTP_ENABLED', false),
     'smtp_smoke_enabled' => env('TELENAPAS_NOTIFY_SMTP_SMOKE_ENABLED', false),
+    'operational_otp_minutes' => max(15, min(120, (int) env('TELENAPAS_NOTIFY_OTP_MINUTES', 60))),
     'verification_destinations' => json_decode((string) env('TELENAPAS_NOTIFY_VERIFICATION_DESTINATIONS', '[]'), true) ?: [],
     'whatsapp' => env('TELENAPAS_NOTIFY_WHATSAPP', false),
     // Use a new UUID for every separately authorized activation. Never reuse it.

@@ -1,3 +1,4 @@
+import { OperationalEmails } from './OperationalEmails'
 import { StaffDirectory } from './StaffDirectory'
 import { ResearchPilotDownloads } from './ResearchPilotDownloads'
 import { SyntheticResearch } from './SyntheticResearch'
@@ -603,8 +604,10 @@ function Workspace({
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [notice, setNotice] = useState('')
+  const [emailOpen, setEmailOpen] = useState(false)
   const expired = useCallback(() => {
     setSession(null)
+    setEmailOpen(false)
     setNotice('Akses atau sesi telah berakhir. Silakan masuk kembali.')
   }, [])
   useEffect(() => {
@@ -617,6 +620,7 @@ export default function App() {
     if (!session) return
     const token = session.token
     setSession(null)
+    setEmailOpen(false)
     setNotice('Menutup sesi perangkat…')
     let message = 'Anda telah keluar dari ruang penelitian.'
     try {
@@ -633,6 +637,10 @@ export default function App() {
       <h1>Ruang pemantauan perawat</h1>
       <button type="button" onClick={() => {void logout()}}>Keluar</button>
       <SyntheticMonitoring key={session.token} session={session} onExpired={expired} />
+      <details onToggle={event => setEmailOpen(event.currentTarget.open)}>
+        <summary>Email notifikasi saya</summary>
+        {emailOpen && <OperationalEmails session={session} onExpired={expired} />}
+      </details>
     </main> : session.staffDirectoryOnly ? <main className="form-section">
       <button type="button" onClick={() => {void logout()}}>Keluar</button>
       <StaffDirectory session={session} onExpired={expired}/>

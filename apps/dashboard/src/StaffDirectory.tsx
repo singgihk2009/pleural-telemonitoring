@@ -1,3 +1,4 @@
+import { OperationalEmails } from './OperationalEmails'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage, request, type Session } from './api'
 
@@ -77,7 +78,8 @@ export function StaffDirectory({session, onExpired}: {session: Session; onExpire
     </div>}
     {!staff && !error && <p>Memuat staf…</p>}
     {staff && section === 'assignment' && <Assignments staff={staff} session={session} onExpired={onExpired}/>}
-    {staff && section !== 'assignment' && <>
+    {session.researchFinalEnabled && section === 'email' && <OperationalEmails session={session} onExpired={onExpired} />}
+    {staff && section !== 'assignment' && !(session.researchFinalEnabled && section === 'email') && <>
       <label>Cari staf<input value={filter} onChange={event => setFilter(event.target.value)} /></label>
       <label>Status<select value={show} onChange={event => setShow(event.target.value)}>
         <option value="">Semua</option><option value="active">Aktif</option><option value="pending">Belum aktif</option><option value="archived">Diarsipkan</option>

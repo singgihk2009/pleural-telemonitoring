@@ -39,10 +39,14 @@ export type Session = { token: string; expiresAt: string; syntheticProfileEnable
 export class ApiError extends Error {
   status: number
   fields: Record<string, string[]>
-  constructor(status: number, fields: Record<string, string[]> = {}) {
+  retryAfter?: number
+  outcome?: string
+  constructor(status: number, fields: Record<string, string[]> = {}, retryAfter?: number, outcome?: string) {
     super('Permintaan tidak dapat diselesaikan.')
     this.status = status
     this.fields = fields
+    this.retryAfter = retryAfter
+    this.outcome = outcome
   }
 }
 const base = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace(
@@ -69,7 +73,10 @@ export async function request<T>(
     ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
   })
   const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(response.status, body.errors || {})
+  if (!response.ok) {
+    const retry = response.headers.get('Retry-After')
+    throw new ApiError(response.status, body.errors || {}, retry && /^\d+$/.test(retry) ? Number(retry) : undefined, body.outcome)
+  }
   return body as T
 }
 export function errorMessage(error: unknown): string {
